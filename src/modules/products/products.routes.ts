@@ -1,8 +1,6 @@
 import { Router } from 'express';
-import { getAllProducts } from './products.management.ts';
+import productController from './products.controller.ts'; 
 
 export const productsRouter = Router();
 
-productsRouter.get('/',(req,res)=>{
-    res.send({data:[1,2,3,4]});
-});       
+productsRouter.get('/', productController.getAllProducts);      
