@@ -1,23 +1,38 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { APIError } from "better-auth/api";
 import { client, db } from "../../config/db.ts";
 
-const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
+const webOrigin = (process.env.WEB_ORIGIN ?? "http://localhost:3000").replace(
+  /\/$/,
+  "",
+);
+const authBaseURL = (
+  process.env.BETTER_AUTH_URL ?? "http://localhost:5000"
+).replace(/\/$/, "");
 const allowedSignupRoles = new Set(["customer", "store_manager"]);
 
 export const auth = betterAuth({
-  baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:5000",
+  baseURL: authBaseURL,
   basePath: "/api/v1/auth",
   secret:
     process.env.BETTER_AUTH_SECRET ??
     "pick-and-pack-dev-secret-change-me-32-chars",
   trustedOrigins: [webOrigin],
+  onAPIError: {
+    errorURL: `${webOrigin}/login`,
+  },
   database: mongodbAdapter(db, { client }),
   emailAndPassword: {
     enabled: true,
     autoSignIn: false,
+  },
+  socialProviders: {
+        google: { 
+            clientId: process.env.GOOGLE_CLIENT_ID as string, 
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET as string, 
+        },
   },
   user: {
     additionalFields: {
