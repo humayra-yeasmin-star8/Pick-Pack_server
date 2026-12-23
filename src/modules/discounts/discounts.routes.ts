@@ -3,7 +3,7 @@ import discountController from "./discounts.controller.ts";
 import {
   requireAuth,
   requireRole,
-  requireStoreManagerStoreOwnership,
+  requireStoreManagerResourceOwnership,
 } from "../../middlewares/index.ts";
 
 export const discountsRouter = Router();
@@ -15,7 +15,7 @@ discountsRouter.get(
   "/stores/:storeId/discount-rules",
   requireAuth,
   requireRole(["store_manager"]),
-  requireStoreManagerStoreOwnership(),
+  requireStoreManagerResourceOwnership(),
   discountController.listDiscountRules
 );
 
@@ -25,7 +25,7 @@ discountsRouter.post(
   "/stores/:storeId/discount-rules",
   requireAuth,
   requireRole(["store_manager"]),
-  requireStoreManagerStoreOwnership(),
+  requireStoreManagerResourceOwnership(),
   discountController.createDiscountRule
 );
 
@@ -35,7 +35,7 @@ discountsRouter.patch(
   "/stores/:storeId/discount-rules/:ruleId",
   requireAuth,
   requireRole(["store_manager"]),
-  requireStoreManagerStoreOwnership(),
+  requireStoreManagerResourceOwnership(),
   discountController.updateDiscountRule
 );
 
@@ -45,6 +45,6 @@ discountsRouter.patch(
   "/stores/:storeId/discount-rules/:ruleId/status",
   requireAuth,
   requireRole(["store_manager"]),
-  requireStoreManagerStoreOwnership(),
+  requireStoreManagerResourceOwnership(),
   discountController.updateDiscountRuleStatus
 );

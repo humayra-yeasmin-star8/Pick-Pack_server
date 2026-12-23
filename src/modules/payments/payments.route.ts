@@ -4,7 +4,7 @@ import {
   requireAuth,
   requireRole,
   requireCustomerResourceOwnership,
-  requireStoreManagerStoreOwnership,
+  requireStoreManagerResourceOwnership,
 } from "../../middlewares/index.ts";
 
 export const paymentsRouter = Router();
@@ -50,7 +50,7 @@ paymentsRouter.get(
   "/stores/:storeId/payments/transactions",
   requireAuth,
   requireRole(["store_manager"]),
-  requireStoreManagerStoreOwnership(),
+  requireStoreManagerResourceOwnership(),
   paymentsController.listStoreTransactions
 );
 

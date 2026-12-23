@@ -38,6 +38,17 @@ function normalizeRole(
 }
 
 /**
+ * A blocked account keeps a valid session cookie but must not reach any
+ * protected functionality. Documents without a status are legacy and active.
+ */
+function isBlockedAccount(user: { status?: unknown }): boolean {
+  return (
+    typeof user.status === "string" &&
+    user.status.trim().toLowerCase() === "blocked"
+  );
+}
+
+/**
  * Attach Better Auth user information to Express request.
  */
 function attachUser(req: Request, user: typeof auth.$Infer.Session.user) {
@@ -82,6 +93,19 @@ export async function requireAuth(
       return;
     }
 
+    if (isBlockedAccount(session.user)) {
+      res.status(403).json({
+        success: false,
+        error: {
+          code: "ACCOUNT_BLOCKED",
+          message: "This account has been deactivated. Contact support.",
+          requestId: (req.headers["x-request-id"] as string) || "",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
     attachUser(req, session.user);
 
     next();
@@ -104,7 +128,7 @@ export async function optionalAuth(
       headers: fromNodeHeaders(req.headers),
     });
 
-    if (session?.user) {
+    if (session?.user && !isBlockedAccount(session.user)) {
       attachUser(req, session.user);
     }
   } catch (error) {

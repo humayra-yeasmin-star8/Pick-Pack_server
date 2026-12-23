@@ -42,6 +42,14 @@ export const auth = betterAuth({
         defaultValue: "customer",
         input: true,
       },
+      // Account status is managed by admins through the admin API only.
+      // Users without a status are treated as active (legacy documents).
+      status: {
+        type: "string",
+        required: false,
+        defaultValue: "active",
+        input: false,
+      },
     },
   },
   databaseHooks: {

@@ -4,6 +4,10 @@ import { productsRouter } from "../products/products.routes.ts";
 import { paymentsRouter } from "../payments/payments.route.ts";
 import { discountsRouter } from "../discounts/discounts.route.ts";
 import { homepageRouter } from "../homepage/homepage.route.ts";
+import { adminRouter } from "../admin/admin.route.ts";
+import { storeManagerRouter } from "../store-manager/store-manager.route.ts";
+import { categoriesRouter } from "../categories/categories.routes.ts";
+import { uploadsRouter } from "../uploads/uploads.routes.ts";
 
 const router = Router();
 
@@ -12,5 +16,9 @@ router.use("/availability", availabilityRouter);
 router.use("/products", productsRouter);
 router.use("/payments", paymentsRouter);
 router.use("/discounts", discountsRouter);
+router.use("/admin", adminRouter);
+router.use("/store-manager", storeManagerRouter);
+router.use("/categories", categoriesRouter);
+router.use("/uploads", uploadsRouter);
 
 export default router;

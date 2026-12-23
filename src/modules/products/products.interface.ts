@@ -12,6 +12,8 @@ export interface IProduct {
   categoryId: string;
 
   price: number;
+  /** Optional sale price applied when lower than the base price. */
+  discountedPrice?: number | null;
   stockQuantity: number;
 
   unit?: string;
