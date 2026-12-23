@@ -1,8 +1,8 @@
-import { MongoClient } from 'mongodb';
-import dotenv from 'dotenv';
+﻿import { MongoClient } from "mongodb";
+import dotenv from "dotenv";
 dotenv.config();
 
-const client = new MongoClient(process.env.Mongodb_URL as string);
+export const client = new MongoClient(process.env.Mongodb_URL as string);
 
 export async function connectToMongoDB() {
   try {
@@ -13,7 +13,8 @@ export async function connectToMongoDB() {
     console.dir(err);
   }
 }
-export const db=client.db('PickAndPack');
+
+export const db = client.db("PickAndPack");
 
 // Call this only when your application terminates
 export async function disconnectFromMongoDB() {
