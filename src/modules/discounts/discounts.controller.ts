@@ -11,7 +11,27 @@ const getActiveDiscounts = async (req: Request, res: Response) => {
     res.send({ data: discounts });
 }
 
+const listDiscountRules = async (_req: Request, res: Response) => {
+    res.status(501).json({ success: false, error: { code: "NOT_IMPLEMENTED", message: "Discount rules are not implemented yet." } });
+}
+
+const createDiscountRule = async (_req: Request, res: Response) => {
+    res.status(501).json({ success: false, error: { code: "NOT_IMPLEMENTED", message: "Discount rules are not implemented yet." } });
+}
+
+const updateDiscountRule = async (_req: Request, res: Response) => {
+    res.status(501).json({ success: false, error: { code: "NOT_IMPLEMENTED", message: "Discount rules are not implemented yet." } });
+}
+
+const updateDiscountRuleStatus = async (_req: Request, res: Response) => {
+    res.status(501).json({ success: false, error: { code: "NOT_IMPLEMENTED", message: "Discount rules are not implemented yet." } });
+}
+
 export default {
     getAllDiscounts,
-    getActiveDiscounts
+    getActiveDiscounts,
+    listDiscountRules,
+    createDiscountRule,
+    updateDiscountRule,
+    updateDiscountRuleStatus,
 }
