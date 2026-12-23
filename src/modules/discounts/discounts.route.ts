@@ -3,4 +3,5 @@ import discountController from './discounts.controller.ts';
 
 export const discountsRouter = Router();
 
-discountsRouter.get('/', discountController.getAllDiscounts);      
+discountsRouter.get('/active', discountController.getActiveDiscounts);
+discountsRouter.get('/', discountController.getAllDiscounts);

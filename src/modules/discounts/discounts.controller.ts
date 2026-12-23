@@ -6,6 +6,12 @@ const getAllDiscounts = async (req: Request, res: Response) => {
     res.send({ data: discounts });
 }
 
+const getActiveDiscounts = async (req: Request, res: Response) => {
+    const discounts = await discountService.loadActiveDiscounts();
+    res.send({ data: discounts });
+}
+
 export default {
-    getAllDiscounts
+    getAllDiscounts,
+    getActiveDiscounts
 }
