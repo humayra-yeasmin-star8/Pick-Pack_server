@@ -1,7 +1,7 @@
 ﻿import { ObjectId, type Filter, type Sort } from "mongodb";
 
-import { db } from "../../config/db.ts";
 import { HttpError } from "../../lib/http.ts";
+import { userCollection, type UserDocument } from "../auth/auth.interface.ts";
 import { categoryCollection, type ICategory } from "../categories/categories.interface.ts";
 import { orderCollection, type IOrder } from "../orders/orders.interface.ts";
 import { changeOrderStatus, statusFilter } from "../orders/orders.service.ts";
@@ -28,18 +28,6 @@ import {
   type QueryParams,
 } from "./store-manager.validation.ts";
 
-type UserDocument = {
-  _id: ObjectId | string;
-  name?: string;
-  email?: string;
-  role?: string;
-  status?: string;
-  image?: string | null;
-  createdAt?: Date | string;
-  updatedAt?: Date | string;
-};
-
-const userCollection = db.collection<UserDocument>("user");
 
 export class StoreManagerError extends HttpError {}
 
@@ -507,7 +495,10 @@ export async function updateProduct(
     const category = await categoryCollection.findOne({
       _id: { $in: idCandidates(input.categoryId) },
     } as Filter<ICategory>);
-    if (!category) validationError("categoryId does not reference an existing category.");
+    const isSame = category && idToString(category._id) === idToString(existing.categoryId);
+    if (!category || (category.isActive === false && !isSame)) {
+      validationError("Choose an active category.");
+    }
     update.categoryId = idToString(category._id);
     categoryName = category.name ?? null;
   }

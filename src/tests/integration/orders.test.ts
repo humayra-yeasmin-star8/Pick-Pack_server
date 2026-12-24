@@ -352,6 +352,21 @@ test("managers cannot put a product in an inactive category", async () => {
   assert.equal((await call("POST", "/store-manager/products", MANAGER, product)).status, 400);
 });
 
+test("a product keeps its switched-off category on update but cannot move into one", async () => {
+  db.load("categories", [
+    { _id: "c1", name: "Pantry", slug: "pantry", isActive: false },
+    { _id: "c2", name: "Old", slug: "old", isActive: false },
+  ]);
+  assert.equal((await call("PATCH", "/store-manager/products/p2", MANAGER, { categoryId: "c1", price: 110 })).status, 200);
+  assert.equal((await call("PATCH", "/store-manager/products/p2", MANAGER, { categoryId: "c2" })).status, 400);
+});
+
+test("a product photo must be a web address", async () => {
+  const save = (imageUrl: string) => call("PATCH", "/store-manager/products/p2", MANAGER, { imageUrl });
+  assert.equal((await save("javascript:alert(1)")).status, 400);
+  assert.equal((await save("https://example.com/rice.jpg")).status, 200);
+});
+
 test("admins change roles, but never of admins, themselves or store owners", async () => {
   const change = (userId: string, role: unknown, user = ADMIN) =>
     call("PATCH", `/admin/users/${userId}/role`, user, { role });

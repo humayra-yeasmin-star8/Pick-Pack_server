@@ -215,6 +215,9 @@ export function validateProductInput(
     if (imageUrl === undefined && "imageUrl" in body) {
       return { ok: false, message: "imageUrl must be a string or null." };
     }
+    if (imageUrl && !/^https?:\/\//i.test(imageUrl)) {
+      return { ok: false, message: "imageUrl must start with http:// or https://." };
+    }
     if (imageUrl && imageUrl.length > 2048) {
       return { ok: false, message: "imageUrl is too long." };
     }
