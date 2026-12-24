@@ -8,6 +8,7 @@ import {
   type CatalogProduct,
   type IProduct,
 } from "./products.interface.ts";
+import { searchProducts } from "./products.search.ts";
 import type { ProductQuery } from "./products.validation.ts";
 
 interface Category {
@@ -153,7 +154,7 @@ export async function findVisibleProducts(ids: string[]): Promise<CatalogProduct
 
 export async function listProducts(
   query: ProductQuery,
-): Promise<{ items: CatalogProduct[]; totalItems: number }> {
+): Promise<{ items: CatalogProduct[]; totalItems: number; exactMatch: boolean }> {
   const context = await loadContext();
   const categories = [...context.categories.values()];
   const and: Document[] = [];
@@ -166,42 +167,48 @@ export async function listProducts(
       .map((c) => c.id);
     and.push({ categoryId: { $in: idCandidates(ids) } });
   }
-  if (query.search) {
-    const term = query.search.toLowerCase();
-    const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    const categoryIds = categories
-      .filter((c) => c.name.toLowerCase().includes(term))
-      .map((c) => c.id);
-    const storeIds = [...context.stores]
-      .filter(([, name]) => name.toLowerCase().includes(term))
-      .map(([id]) => id);
-    and.push({
-      $or: [
-        { name: pattern },
-        { description: pattern },
-        { categoryId: { $in: idCandidates(categoryIds) } },
-        { storeId: { $in: idCandidates(storeIds) } },
-      ],
-    });
-  }
   if (query.minPrice !== undefined) and.push({ salePrice: { $gte: query.minPrice } });
   if (query.maxPrice !== undefined) and.push({ salePrice: { $lte: query.maxPrice } });
   if (query.inStock) and.push({ stockQuantity: { $gt: 0 } });
   if (query.onSale) and.push({ $expr: { $lt: ["$salePrice", "$price"] } });
 
-  const sortField = { createdAt: "listedAt", price: "salePrice", name: "name" }[query.sortBy]!;
+  const byRelevance = query.sortBy === "relevance";
+  const sortField = { price: "salePrice", name: "name", rating: "rating" }[query.sortBy] ?? "listedAt";
+  const sort = { $sort: { [sortField]: query.sortOrder === "asc" && !byRelevance ? 1 : -1, _id: 1 } };
+  const matching = [
+    ...visibleProductStages(context),
+    ...(and.length > 0 ? [{ $match: { $and: and } }] : []),
+  ];
+  // Sort names alphabetically regardless of letter case.
+  const options = { collation: { locale: "en", strength: 2 } };
+
+  if (query.search) {
+    // Spelling mistakes can't be matched by the database, so rank them here.
+    const docs = await productCollection
+      .aggregate<IProduct & { salePrice: number }>([...matching, sort], options)
+      .toArray();
+    const products = docs.map((doc) => toCatalogProduct(doc, context));
+    const found = searchProducts(products, query.search);
+    const wanted = new Set(found.items);
+    const items = byRelevance ? found.items : products.filter((product) => wanted.has(product));
+    return {
+      items: items.slice(query.skip, query.skip + query.pageSize),
+      totalItems: items.length,
+      exactMatch: found.exact,
+    };
+  }
+
   const [result] = await productCollection
     .aggregate<{
       items: Array<IProduct & { salePrice: number }>;
       total: Array<{ count: number }>;
     }>(
       [
-        ...visibleProductStages(context),
-        ...(and.length > 0 ? [{ $match: { $and: and } }] : []),
+        ...matching,
         {
           $facet: {
             items: [
-              { $sort: { [sortField]: query.sortOrder === "asc" ? 1 : -1, _id: 1 } },
+              sort,
               { $skip: query.skip },
               { $limit: query.pageSize },
             ],
@@ -209,13 +216,13 @@ export async function listProducts(
           },
         },
       ],
-      // Sort names alphabetically regardless of letter case.
-      { collation: { locale: "en", strength: 2 } },
+      options,
     )
     .toArray();
 
   return {
     items: (result?.items ?? []).map((doc) => toCatalogProduct(doc, context)),
     totalItems: result?.total[0]?.count ?? 0,
+    exactMatch: true,
   };
 }

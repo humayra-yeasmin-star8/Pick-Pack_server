@@ -6,7 +6,7 @@ import {
   type ValidationResult,
 } from "../store-manager/store-manager.validation.ts";
 
-export const PRODUCT_SORT_FIELDS = ["createdAt", "price", "name"] as const;
+export const PRODUCT_SORT_FIELDS = ["createdAt", "price", "name", "rating", "relevance"] as const;
 
 export interface ProductQuery {
   search?: string;
@@ -26,7 +26,8 @@ export interface ProductQuery {
 export function parseProductQuery(query: QueryParams): ValidationResult<ProductQuery> {
   const pagination = parsePagination(query);
   if (!pagination.ok) return pagination;
-  const sort = parseSort(query, PRODUCT_SORT_FIELDS, "createdAt", "desc");
+  const search = readQueryString(query, "q")?.slice(0, 100);
+  const sort = parseSort(query, PRODUCT_SORT_FIELDS, search ? "relevance" : "createdAt", "desc");
   if (!sort.ok) return sort;
 
   const prices: { minPrice?: number; maxPrice?: number } = {};
@@ -48,7 +49,7 @@ export function parseProductQuery(query: QueryParams): ValidationResult<ProductQ
     value: {
       ...prices,
       ...pagination.value,
-      search: readQueryString(query, "q")?.slice(0, 100),
+      search,
       category: readQueryString(query, "category") ?? readQueryString(query, "categoryId"),
       storeId: readQueryString(query, "storeId"),
       inStock: readQueryString(query, "inStock") === "true",

@@ -7,9 +7,10 @@ const getAllProducts = handle(async (req, res) => {
   if (!query.ok) throw new HttpError(400, "VALIDATION_ERROR", query.message);
 
   const { page, pageSize } = query.value;
-  const { items, totalItems } = await listProducts(query.value);
+  const { items, totalItems, exactMatch } = await listProducts(query.value);
   const totalPages = Math.ceil(totalItems / pageSize);
   sendSuccess(req, res, items, {
+    ...(query.value.search ? { search: { exactMatch } } : {}),
     pagination: {
       page,
       pageSize,

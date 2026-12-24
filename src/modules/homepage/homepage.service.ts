@@ -8,10 +8,10 @@ import {
 import { categoryCollection } from "../categories/categories.interface.ts";
 import type { CatalogProduct } from "../products/products.interface.ts";
 import { categoryMatches, loadVisibleProducts } from "../products/products.service.ts";
+import { listPublicStores, type PublicStore } from "../stores/stores.public.service.ts";
 import type {
   IHeroBanner,
   IHomepageCollection,
-  IHomepageStore,
   IHomepageTrustItem,
 } from "./homepage.interface.ts";
 
@@ -73,30 +73,6 @@ function normalizeCollection(item: unknown, index: number): IHomepageCollection 
     imageUrl: resolveImage(r.image ?? r.imageUrl, slug || name, PRODUCT_IMAGE_POOL),
     itemCount: asNumber(r.productCount ?? r.itemCount, 0),
     href: asString(r.href) || `/shop?category=${encodeURIComponent(slug)}`,
-  };
-}
-
-function normalizeStore(item: unknown, index: number): IHomepageStore | null {
-  if (!item || typeof item !== "object") return null;
-  const r = item as AnyRecord;
-  const name = asString(r.name);
-  if (!name) return null;
-  const slug = asString(r.slug) || slugify(name);
-  const image = resolveImage(r.image ?? r.coverImageUrl, slug || name, BANNER_IMAGE_POOL);
-  return {
-    id: asString(r.id) || asString(r._id) || `s-${index + 1}`,
-    name,
-    slug,
-    logoUrl: resolveImage(r.logoUrl, `${slug}-logo`, PRODUCT_IMAGE_POOL),
-    coverImageUrl: image,
-    location: asString(r.location, "Dhaka, Bangladesh"),
-    rating: typeof r.rating === "number" && Number.isFinite(r.rating) ? r.rating : 4.7,
-    reviewCount: asNumber(r.reviewCount, 0),
-    deliveryTime: asString(r.deliveryTime, "30-45 min"),
-    tags: Array.isArray(r.tags)
-      ? (r.tags.filter((t) => typeof t === "string") as string[]).slice(0, 3)
-      : [asString(r.description, "Quality products")].filter(Boolean).slice(0, 1),
-    isFeatured: asBoolean(r.isFeatured, true),
   };
 }
 
@@ -164,6 +140,7 @@ async function loadHomepageDoc(): Promise<AnyRecord | null> {
 }
 
 const SECTION_SIZE = 8;
+const STORE_SECTION_SIZE = 4;
 
 /**
  * The homepage document only suggests which products to feature. The products
@@ -246,11 +223,8 @@ const getBestDeals = async (): Promise<CatalogProduct[]> => {
     .slice(0, SECTION_SIZE);
 };
 
-const getStores = async (): Promise<IHomepageStore[]> => {
-  const doc = await loadHomepageDoc();
-  const raw = Array.isArray(doc?.stores) ? (doc!.stores as unknown[]) : [];
-  return raw.map(normalizeStore).filter((s): s is IHomepageStore => Boolean(s));
-};
+/** Real approved stores, so every card leads to products that can be bought. */
+const getStores = async (): Promise<PublicStore[]> => (await listPublicStores()).slice(0, STORE_SECTION_SIZE);
 
 /** loadVisibleProducts returns newest first. */
 const getNewArrivals = async (): Promise<CatalogProduct[]> =>

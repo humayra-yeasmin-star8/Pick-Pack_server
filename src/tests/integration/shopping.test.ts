@@ -10,6 +10,7 @@ import { auth } from "../../modules/auth/auth.ts";
 import { cartCollection } from "../../modules/cart/cart.interface.ts";
 import { categoryCollection } from "../../modules/categories/categories.interface.ts";
 import { productCollection } from "../../modules/products/products.interface.ts";
+import { editDistance, searchProducts } from "../../modules/products/products.search.ts";
 import { categoryMatches } from "../../modules/products/products.service.ts";
 import { parseProductQuery } from "../../modules/products/products.validation.ts";
 import { storeCollection } from "../../modules/stores/stores.interface.ts";
@@ -134,6 +135,42 @@ test("invalid product filters are rejected", async () => {
   assert.equal(parseProductQuery({ minPrice: "5", inStock: "true" }).ok, true);
 });
 
+const shelf = [
+  ["Fresh Carrots", "Vegetables"], ["Juicy Red Tomatoes", "Vegetables"], ["Green Broccoli", "Vegetables"],
+  ["Almond Milk", "Beverages"], ["Strawberry Yogurt", "Dairy"], ["Basmati Rice", "Grains & Rice"], ["Farm Fresh Eggs", "Dairy"],
+].map(([name, categoryName]) => ({
+  name, categoryName, storeName: "Fresh Basket Dhaka", description: `${name}, sold per kg. Checked for quality before packing.`,
+})) as Parameters<typeof searchProducts>[0];
+
+test("search finds products despite typos, extra words and word order", () => {
+  const find = (text: string) => {
+    const { items, exact } = searchProducts(shelf, text);
+    return [items.map((item) => item.name).join(), exact];
+  };
+  const vegetables = "Fresh Carrots,Juicy Red Tomatoes,Green Broccoli";
+  assert.deepEqual(find("vegetable"), [vegetables, true]);
+  assert.deepEqual(find("Fresh vegetables!"), [vegetables, true]);
+  for (const typo of ["vegitable", "vegtables", "vejitable", "vegit"]) assert.deepEqual(find(typo), [vegetables, false], typo);
+  assert.deepEqual(find("milk almond"), ["Almond Milk", true]);
+  assert.deepEqual(find("i want some milk please"), ["Almond Milk", true]);
+  for (const [typo, name] of [["tomatto", "Juicy Red Tomatoes"], ["brocoli", "Green Broccoli"], ["mlik", "Almond Milk"], ["yoghurt", "Strawberry Yogurt"], ["egs", "Farm Fresh Eggs"], ["basmoti rise", "Basmati Rice"]]) {
+    assert.deepEqual(find(typo!), [name, false], typo);
+  }
+  assert.deepEqual(find("chocolate milk"), ["Almond Milk", false]);
+  for (const nothing of ["laptop", "zzzz", "!!!", "(.*"]) assert.equal(find(nothing)[0], "", nothing);
+  assert.deepEqual([editDistance("milk", "mlik"), editDistance("", "abc"), editDistance("egg", "egg")], [1, 3, 0]);
+});
+
+test("the product list says whether a search was an exact match", async () => {
+  const typo = (await call("GET", "/products?q=huney")).body;
+  assert.deepEqual([typo.data[0].name, typo.meta.search.exactMatch, typo.meta.pagination.totalItems], ["Pure Honey", false, 1]);
+  assert.equal((await call("GET", "/products?q=honey&sortBy=price")).body.meta.search.exactMatch, true);
+  assert.deepEqual((await call("GET", "/products?q=laptop")).body.data, []);
+  assert.deepEqual((await call("GET", "/products?q=honey&page=2")).body.data, []);
+  // Searches also start by limiting to approved stores.
+  assert.deepEqual(pipelines[0]![0].$match.storeId, { $in: ["s1"] });
+});
+
 test("a combined category covers each of its parts", () => {
   assert.equal(categoryMatches("fruits", "fruits-vegetables"), true);
   assert.equal(categoryMatches("dairy", "dairy-eggs"), true);
@@ -221,4 +258,28 @@ test("changing quantity checks stock and that the item is in the cart", async ()
   assert.equal((await patch(4)).status, 422);
   updateCart = () => ({ matchedCount: 0 });
   assert.equal((await patch(1)).status, 404);
+});
+
+test("the public store list shows real stores without owner or contact details", async () => {
+  mock.method(storeCollection, "find", ((filter: unknown) => {
+    assert.deepEqual(filter, { status: "approved", isActive: { $ne: false } });
+    return cursor([
+      { _id: "s2", name: "Empty Shop", address: { city: "Sylhet" } },
+      {
+        _id: "s1", name: "Test Store", ownerUserId: "owner", phone: "+8801711000009", email: "s@example.com",
+        logoImageUrl: "javascript:alert(1)", address: { addressLine: "House 1", area: "Banani", city: "Dhaka" },
+      },
+    ]);
+  }) as never);
+  const { status, body } = await call("GET", "/stores");
+  assert.equal(status, 200);
+  assert.deepEqual(body.data.map((store: any) => [store.name, store.productCount, store.location]), [
+    ["Test Store", 1, "Banani, Dhaka"], ["Empty Shop", 0, "Sylhet"],
+  ]);
+  assert.deepEqual(Object.keys(body.data[0]).sort(), [
+    "coverImageUrl", "description", "id", "location", "logoUrl", "name", "productCount",
+  ]);
+  assert.equal(body.data[0].logoUrl, "");
+  assert.equal((await call("GET", "/stores?q=sylhet")).body.data.length, 1);
+  assert.deepEqual((await call("GET", "/homepage/stores")).body.data, body.data);
 });

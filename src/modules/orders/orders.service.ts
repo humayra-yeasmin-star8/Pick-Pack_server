@@ -230,11 +230,11 @@ export async function changeOrderStatus(
   });
 }
 
-/** Totals and the six-month chart for the customer dashboard. */
+/** Totals and the six-month chart for the customer dashboard. Only paid orders count as spending. */
 export async function getCustomerStats(userId: string, now = new Date()) {
   const orders = await orderCollection
     .find(ownedBy(userId), {
-      projection: { orderStatus: 1, status: 1, pricing: 1, placedAt: 1, createdAt: 1 },
+      projection: { orderStatus: 1, status: 1, paymentStatus: 1, pricing: 1, placedAt: 1, createdAt: 1 },
     })
     .toArray();
 
@@ -262,12 +262,13 @@ export async function getCustomerStats(userId: string, now = new Date()) {
     const status = currentStatus(order);
     if (status === "cancelled") {
       stats.cancelledOrders += 1;
-      continue; // Cancelled orders cost nothing.
+      continue;
     }
     if (status === "pending") stats.pendingOrders += 1;
     else if (status === "delivered") stats.completedOrders += 1;
     else stats.activeOrders += 1;
 
+    if (order.paymentStatus?.toLowerCase() !== "paid") continue;
     stats.totalSpent += orderTotal(order);
     const key = iso(order.placedAt ?? order.createdAt)?.slice(0, 7);
     const month = months.find((entry) => entry.month === key);

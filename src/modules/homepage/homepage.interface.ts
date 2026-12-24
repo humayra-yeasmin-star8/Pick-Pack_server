@@ -1,4 +1,5 @@
 ﻿import type { CatalogProduct } from "../products/products.interface.ts";
+import type { PublicStore } from "../stores/stores.public.service.ts";
 
 export interface IHeroBanner {
   id: string;
@@ -22,20 +23,6 @@ export interface IHomepageCollection {
   href: string;
 }
 
-export interface IHomepageStore {
-  id: string;
-  name: string;
-  slug: string;
-  logoUrl: string;
-  coverImageUrl: string;
-  location: string;
-  rating: number;
-  reviewCount: number;
-  deliveryTime: string;
-  tags: string[];
-  isFeatured: boolean;
-}
-
 export interface IHomepageTrustItem {
   id: string;
   icon: "fresh" | "delivery" | "secure" | "local" | "support";
@@ -49,7 +36,7 @@ export interface IHomepagePayload {
   popularProducts: CatalogProduct[];
   freshPicks: CatalogProduct[];
   bestDeals: CatalogProduct[];
-  stores: IHomepageStore[];
+  stores: PublicStore[];
   newArrivals: CatalogProduct[];
   whyPickPack: IHomepageTrustItem[];
 }

@@ -289,17 +289,29 @@ test("older orders without a payment record get one when delivered, and never ch
   assert.deepEqual(stock(), [3, 10]);
 });
 
-test("dashboard numbers leave cancelled orders out of spending", async () => {
-  await place();
+test("customer spending counts only paid orders", async () => {
+  const { data: first } = await place();
   fillCart(1, 1);
   const { data: second } = await place({ expectedTotal: 440 });
   await setStatus(second.id, "cancelled");
+  const { data: unpaid } = await call("GET", "/orders/stats", CUSTOMER);
+  assert.deepEqual([unpaid.totalOrders, unpaid.pendingOrders, unpaid.cancelledOrders, unpaid.totalSpent], [2, 1, 1, 0]);
+  assert.deepEqual([unpaid.monthly[5].orders, unpaid.monthly[5].spent], [0, 0]);
+
+  for (const next of ["confirmed", "packing", "ready_for_delivery", "delivery_ongoing", "delivered"]) {
+    assert.equal((await setStatus(first.id, next)).status, 200);
+  }
+  // An order whose online payment failed is still listed, but no money was spent on it.
+  db.load("orders", [...db.docs("orders"), {
+    _id: "failed", orderNumber: "PP-F", customerUserId: CUSTOMER, storeId: "s1", items: [], pricing: { finalTotal: 240 },
+    paymentMethod: "sslcommerz", paymentStatus: "failed", orderStatus: "pending", createdAt: new Date().toISOString(),
+  }]);
   const { data } = await call("GET", "/orders/stats", CUSTOMER);
-  assert.deepEqual([data.totalOrders, data.pendingOrders, data.cancelledOrders, data.totalSpent], [2, 1, 1, 720]);
+  assert.deepEqual([data.pendingOrders, data.completedOrders, data.totalSpent], [1, 1, 720]);
   assert.equal(data.monthly.length, 6);
   assert.deepEqual([data.monthly[5].orders, data.monthly[5].spent], [1, 720]);
   const totals = (await call("GET", "/store-manager/dashboard/summary", MANAGER)).data.totals;
-  assert.equal(totals.totalSales, 720);
+  assert.equal(totals.totalSales, 960);
 });
 
 test("a profile update saves only the caller's allowed fields", async () => {
