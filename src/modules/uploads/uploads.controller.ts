@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 
+import { readCloudinarySettings, uploadToCloudinary } from "./uploads.cloudinary.ts";
 import { parseImageDataUrl, saveImageFile } from "./uploads.storage.ts";
 
 function errorEnvelope(req: Request, code: string, message: string) {
@@ -34,10 +35,14 @@ const uploadImage = async (req: Request, res: Response) => {
       return;
     }
 
-    const filename = await saveImageFile(
-      parsed.value.buffer,
-      parsed.value.extension,
-    );
+    const { buffer, extension, mime } = parsed.value;
+    const cloudinary = readCloudinarySettings();
+    if (cloudinary) {
+      sendSuccess(req, res, { url: await uploadToCloudinary(cloudinary, buffer, mime) });
+      return;
+    }
+
+    const filename = await saveImageFile(buffer, extension);
     const url = `${req.protocol}://${req.get("host") ?? ""}/uploads/${filename}`;
     sendSuccess(req, res, { url, filename });
   } catch (error) {

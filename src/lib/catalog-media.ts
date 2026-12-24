@@ -19,8 +19,8 @@ export const PRODUCT_IMAGE_POOL = [
   "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=800&q=80",
 ];
 
-/** For products without a photo: a shop shelf, never another product's picture. */
-export const PRODUCT_PLACEHOLDER_IMAGE = PRODUCT_IMAGE_POOL[1]!;
+/** For products without a photo: empty, so the website shows its "No photo yet" picture. */
+export const PRODUCT_PLACEHOLDER_IMAGE = "";
 
 export const BANNER_IMAGE_POOL = [
   "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1600&q=80",

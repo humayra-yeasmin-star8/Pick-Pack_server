@@ -15,7 +15,7 @@ The server for Pick&Pack, an online grocery marketplace for Bangladesh. It store
 - Cash on Delivery payments, saved as unpaid and marked paid on delivery
 - Order steps from pending to delivered
 - Store registration with admin approval
-- Product photo upload
+- Product photo upload, stored online with Cloudinary
 - Admin control of stores, products, categories and users
 
 ## Packages
@@ -57,6 +57,7 @@ You need Node.js 20.19 or newer and a MongoDB Atlas database.
 | `BETTER_AUTH_SECRET` | Long random text that protects logins |
 | `Mongodb_URL` | MongoDB Atlas connection string |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google login |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Online photo storage; needed on the live server |
 
 ### Commands
 
@@ -80,4 +81,4 @@ All start with `/api/v1`.
 | `/stores/registrations`, `/store-manager/*` | Store managers |
 | `/admin/*` | Admins |
 
-Product photos are saved in `uploads/` on the server's disk. Many hosts clear that folder on each deploy, so use cloud storage before going live.
+With the Cloudinary settings filled in, product photos are stored online. Without them, photos go to `uploads/` on the server's disk, which many hosts clear on each deploy, so fill them in on the live server.
