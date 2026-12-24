@@ -1,6 +1,9 @@
 import { ObjectId, type Filter, type Sort } from "mongodb";
 
+import { HttpError } from "../../lib/http.ts";
 import { auth } from "../auth/auth.ts";
+import { categoryCollection, type ICategory } from "../categories/categories.interface.ts";
+import { currentStatus } from "../orders/orders.status.ts";
 import {
   sessionCollection,
   userCollection,
@@ -60,17 +63,7 @@ const TRANSACTION_SORT_FIELDS = ["createdAt", "amount", "status"];
  * Domain error carrying the HTTP status and API error code so controllers can
  * produce the documented error envelope without leaking internals.
  */
-export class AdminError extends Error {
-  readonly status: number;
-  readonly code: string;
-
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.name = "AdminError";
-    this.status = status;
-    this.code = code;
-  }
-}
+export class AdminError extends HttpError {}
 
 function validationError(message: string): never {
   throw new AdminError(400, "VALIDATION_ERROR", message);
@@ -554,6 +547,48 @@ export async function updateUserStatus(
   return mapUser(updated ?? { ...target, status });
 }
 
+/** Switches an account between customer and store manager. */
+export async function updateUserRole(
+  targetUserId: string,
+  role: unknown,
+  actorUserId: string,
+): Promise<AdminUser> {
+  if (role !== "customer" && role !== "store_manager") {
+    validationError("role must be customer or store_manager.");
+  }
+  if (targetUserId === actorUserId) validationError("You cannot change your own role.");
+
+  const target = await userCollection.findOne({
+    _id: { $in: idCandidates(targetUserId) },
+  } as Filter<UserDocument>);
+  if (!target) throw new AdminError(404, "NOT_FOUND", "User not found.");
+
+  const currentRole = normalizeRole(target.role);
+  if (currentRole === "admin") validationError("Admin roles cannot be changed here.");
+  if (currentRole === role) return mapUser(target);
+
+  if (currentRole === "store_manager") {
+    const store = await storeCollection.findOne({
+      ownerUserId: { $in: idCandidates(targetUserId) },
+    } as Filter<IStore>);
+    if (store) {
+      throw new AdminError(
+        409,
+        "USER_OWNS_STORE",
+        `This manager owns ${store.name}, so the account must stay a store manager.`,
+      );
+    }
+  }
+
+  const updatedAt = new Date();
+  await userCollection.updateOne({ _id: target._id }, { $set: { role, updatedAt } });
+  // Signing the user out makes every open page pick up the new role.
+  await sessionCollection.deleteMany({
+    userId: { $in: idCandidates(targetUserId) },
+  } as Filter<SessionDocument>);
+  return mapUser({ ...target, role, updatedAt });
+}
+
 // ---------------------------------------------------------------------------
 // Profile
 // ---------------------------------------------------------------------------
@@ -728,8 +763,19 @@ export async function updateStoreStatus(
 // Products
 // ---------------------------------------------------------------------------
 
-function mapProduct(product: IProduct): AdminProduct {
-  return {
+async function mapProducts(products: IProduct[]): Promise<AdminProduct[]> {
+  const references = (key: "storeId" | "categoryId") => ({
+    _id: { $in: products.flatMap((product) => idCandidates(idToString(product[key]))) },
+  });
+  const [stores, categories] = await Promise.all([
+    storeCollection.find(references("storeId") as Filter<IStore>).toArray(),
+    categoryCollection.find(references("categoryId") as Filter<ICategory>).toArray(),
+  ]);
+  const names = new Map([...stores, ...categories].map((doc) => [idToString(doc._id), doc.name]));
+
+  return products.map((product) => ({
+    storeName: names.get(idToString(product.storeId)) ?? null,
+    categoryName: names.get(idToString(product.categoryId)) ?? null,
     id: idToString(product._id),
     name: product.name ?? "",
     description: product.description ?? "",
@@ -741,7 +787,7 @@ function mapProduct(product: IProduct): AdminProduct {
     imageUrl: product.imageUrl ?? null,
     isActive: product.isActive !== false,
     createdAt: toIso(product.createdAt),
-  };
+  }));
 }
 
 export async function listProducts(
@@ -759,7 +805,7 @@ export async function listProducts(
   const and: Filter<IProduct>[] = [];
 
   const storeId = readString(query, "storeId");
-  if (storeId) and.push({ storeId });
+  if (storeId) and.push({ storeId: { $in: idCandidates(storeId) } });
 
   const status = readString(query, "status");
   if (status === "active") and.push({ isActive: { $ne: false } });
@@ -785,7 +831,7 @@ export async function listProducts(
   ]);
 
   return {
-    items: products.map(mapProduct),
+    items: await mapProducts(products),
     pagination: buildPaginationMeta(page, pageSize, totalItems),
   };
 }
@@ -798,28 +844,27 @@ export async function updateProductStatus(
     validationError("isActive must be a boolean.");
   }
 
-  const product = await productCollection.findOne({ _id: productId });
+  // Products added by store managers have ObjectId ids; seeded ones have text.
+  const product = await productCollection.findOne({
+    _id: { $in: idCandidates(productId) },
+  });
 
   if (!product) {
     throw new AdminError(404, "NOT_FOUND", "Product not found.");
   }
 
   await productCollection.updateOne(
-    { _id: productId },
-    { $set: { isActive, updatedAt: new Date().toISOString() } },
+    { _id: product._id },
+    { $set: { isActive, updatedAt: new Date() } },
   );
 
-  const updated = await productCollection.findOne({ _id: productId });
-  return mapProduct(updated ?? { ...product, isActive });
+  const [updated] = await mapProducts([{ ...product, isActive }]);
+  return updated!;
 }
 
 // ---------------------------------------------------------------------------
 // Orders
 // ---------------------------------------------------------------------------
-
-function orderStatus(order: IOrder): string {
-  return order.orderStatus ?? order.status ?? "pending";
-}
 
 function orderFinalTotal(order: IOrder): number {
   return roundCurrency(
@@ -866,7 +911,7 @@ async function mapOrders(orders: IOrder[]): Promise<AdminOrder[]> {
       customerEmail: customer?.email ?? null,
       storeId: idToString(order.storeId),
       storeName: storeNames.get(idToString(order.storeId)) ?? null,
-      status: orderStatus(order),
+      status: currentStatus(order),
       paymentStatus: order.paymentStatus ?? "pending",
       paymentMethod: order.paymentMethod ?? "",
       finalTotal: orderFinalTotal(order),
@@ -1018,11 +1063,11 @@ export async function getOrderById(
     },
     deliveryAddress:
       order.deliveryAddress && typeof order.deliveryAddress === "object"
-        ? order.deliveryAddress
+        ? (order.deliveryAddress as Record<string, unknown>)
         : null,
     statusHistory: (order.statusHistory ?? []).map((event) => ({
       status: event.status,
-      at: toIso(event.at),
+      at: toIso(event.at ?? event.changedAt),
       role: event.role ?? null,
       note: event.note ?? null,
     })),

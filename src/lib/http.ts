@@ -25,7 +25,7 @@ export function sendSuccess(
   data: unknown,
   meta: Record<string, unknown> = {},
 ) {
-  res.status(200).json({ success: true, data, meta: { ...envelopeMeta(req), ...meta } });
+  res.json({ success: true, data, meta: { ...envelopeMeta(req), ...meta } });
 }
 
 /** Runs an async handler and turns thrown errors into the API error envelope. */

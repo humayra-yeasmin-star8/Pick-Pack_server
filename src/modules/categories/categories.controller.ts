@@ -1,77 +1,37 @@
-import type { Request, Response } from "express";
-import type { Filter } from "mongodb";
+import type { Request } from "express";
 
-import { categoryCollection, type ICategory } from "./categories.interface.ts";
+import { handle, sendSuccess } from "../../lib/http.ts";
+import * as categoriesService from "./categories.service.ts";
 
-function envelope<T>(req: Request, data: T) {
-  return {
-    success: true,
-    data,
-    meta: {
-      requestId: (req.headers["x-request-id"] as string) || "",
-      timestamp: new Date().toISOString(),
-    },
-  };
-}
+const body = (req: Request) => (req.body ?? {}) as Record<string, unknown>;
+const id = (req: Request) => req.params.categoryId as string;
 
-function errorEnvelope(req: Request, code: string, message: string) {
-  return {
-    success: false,
-    error: {
-      code,
-      message,
-      requestId: (req.headers["x-request-id"] as string) || "",
-      timestamp: new Date().toISOString(),
-    },
-  };
-}
+const listCategories = handle(async (req, res) => {
+  sendSuccess(req, res, await categoriesService.listActiveCategories());
+});
 
-const listCategories = async (req: Request, res: Response) => {
-  try {
-    const docs = await categoryCollection
-      .find({ isActive: { $ne: false } } as Filter<ICategory>)
-      .sort({ name: 1 })
-      .toArray();
+const listAllCategories = handle(async (req, res) => {
+  sendSuccess(req, res, await categoriesService.listAllCategories());
+});
 
-    res.status(200).json(
-      envelope(
-        req,
-        docs.map((doc) => ({
-          id: typeof doc._id === "string" ? doc._id : doc._id.toHexString(),
-          name: doc.name ?? "",
-          slug: doc.slug ?? "",
-        })),
-      ),
-    );
-  } catch (error) {
-    console.error("Categories API error:", error);
-    res
-      .status(500)
-      .json(
-        errorEnvelope(req, "INTERNAL_ERROR", "An unexpected error occurred."),
-      );
-  }
-};
+const createCategory = handle(async (req, res) => {
+  const category = await categoriesService.createCategory(body(req), req.user!.id);
+  res.status(201);
+  sendSuccess(req, res, category);
+});
 
-const notImplemented = (req: Request, res: Response) => {
-  res.status(501).json({
-    success: false,
-    error: {
-      code: "NOT_IMPLEMENTED",
-      message: "Category management is not implemented yet.",
-      requestId: (req.headers["x-request-id"] as string) || "",
-      timestamp: new Date().toISOString(),
-    },
-  });
-};
+const updateCategory = handle(async (req, res) => {
+  sendSuccess(req, res, await categoriesService.updateCategory(id(req), body(req)));
+});
 
-const createCategory = async (req: Request, res: Response) => notImplemented(req, res);
-const updateCategory = async (req: Request, res: Response) => notImplemented(req, res);
-const updateCategoryStatus = async (req: Request, res: Response) => notImplemented(req, res);
+const deleteCategory = handle(async (req, res) => {
+  sendSuccess(req, res, await categoriesService.deleteCategory(id(req)));
+});
 
 export default {
   listCategories,
+  listAllCategories,
   createCategory,
   updateCategory,
-  updateCategoryStatus,
+  deleteCategory,
 };

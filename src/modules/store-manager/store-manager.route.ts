@@ -18,6 +18,7 @@ storeManagerRouter.patch("/products/:productId", storeManagerController.updatePr
 storeManagerRouter.delete("/products/:productId", storeManagerController.deleteProduct);
 
 storeManagerRouter.get("/orders", storeManagerController.listOrders);
+storeManagerRouter.get("/orders/:orderId", storeManagerController.getOrder);
 storeManagerRouter.patch("/orders/:orderId/status", storeManagerController.updateOrderStatus);
 
 storeManagerRouter.get("/profile", storeManagerController.getProfile);

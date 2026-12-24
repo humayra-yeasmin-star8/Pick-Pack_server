@@ -1,5 +1,6 @@
 import { ObjectId } from "mongodb";
 import { db } from "../../config/db.ts";
+import type { DeliveryAddress } from "../../lib/address.ts";
 
 /**
  * Shape of the Better Auth `user` document. Better Auth owns writes to this
@@ -14,6 +15,8 @@ export interface UserDocument {
   role?: string | null;
   status?: string | null;
   storeIds?: string[];
+  phone?: string;
+  deliveryAddress?: DeliveryAddress | null;
   createdAt?: Date | string;
   updatedAt?: Date | string;
 }

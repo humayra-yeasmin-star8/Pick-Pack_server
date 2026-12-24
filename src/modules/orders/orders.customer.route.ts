@@ -1,121 +1,44 @@
 import { Router } from "express";
-import { requireAuth } from "../../middlewares/index.ts";
-import { db } from "../../config/db.ts";
-import { orderCollection } from "./orders.interface.ts";
+
+import { handle, sendSuccess } from "../../lib/http.ts";
+import { requireAuth, requireRole } from "../../middlewares/index.ts";
+import * as ordersService from "./orders.service.ts";
 
 const router = Router();
 
-// GET /api/v1/orders/stats - Get order statistics for current customer
-router.get("/stats", requireAuth, async (req, res) => {
-  try {
-    const userId = (req as any).user?.id;
-    if (!userId) {
-      return res.status(401).json({
-        success: false,
-        error: { code: "UNAUTHORIZED", message: "User ID not found in session" },
-      });
-    }
+// Every query is limited to the signed-in customer's own orders.
+router.use(requireAuth, requireRole(["customer"]));
 
-    const filter: any = { customerUserId: userId };
+router.get(
+  "/",
+  handle(async (req, res) => {
+    const { items, pagination } = await ordersService.listCustomerOrders(
+      req.user!.id,
+      req.query as Record<string, unknown>,
+    );
+    sendSuccess(req, res, items, { pagination });
+  }),
+);
 
-    // Count total orders
-    const totalOrders = await orderCollection.countDocuments(filter);
+router.get(
+  "/stats",
+  handle(async (req, res) => {
+    sendSuccess(req, res, await ordersService.getCustomerStats(req.user!.id));
+  }),
+);
 
-    // Count pending orders (status = pending or orderStatus = pending)
-    const pendingOrders = await orderCollection.countDocuments({
-      ...filter,
-      $or: [{ orderStatus: "pending" }, { status: "pending" }],
-    });
+router.get(
+  "/:orderId",
+  handle(async (req, res) => {
+    sendSuccess(req, res, await ordersService.getCustomerOrder(req.user!.id, req.params.orderId as string));
+  }),
+);
 
-    // Count completed orders (status = delivered or completed, or orderStatus = delivered or completed)
-    const completedOrders = await orderCollection.countDocuments({
-      ...filter,
-      $or: [
-        { orderStatus: { $in: ["delivered", "completed"] } },
-        { status: { $in: ["delivered", "completed"] } },
-      ],
-    });
-
-    // Count cancelled orders (status = cancelled or canceled, or orderStatus = cancelled or canceled)
-    const cancelledOrders = await orderCollection.countDocuments({
-      ...filter,
-      $or: [
-        { orderStatus: { $in: ["cancelled", "canceled"] } },
-        { status: { $in: ["cancelled", "canceled"] } },
-      ],
-    });
-
-    return res.status(200).json({
-      success: true,
-      data: {
-        totalOrders,
-        pendingOrders,
-        completedOrders,
-        cancelledOrders,
-      },
-      meta: {
-        requestId: (req.headers["x-request-id"] as string) || "",
-        timestamp: new Date().toISOString(),
-      },
-    });
-  } catch (error) {
-    console.error("Error fetching order stats:", error);
-    return res.status(500).json({
-      success: false,
-      error: { code: "INTERNAL_ERROR", message: "Failed to fetch order statistics" },
-    });
-  }
-});
-
-// GET /api/v1/orders/recent - Get recent orders for current customer
-router.get("/recent", requireAuth, async (req, res) => {
-  try {
-    const userId = (req as any).user?.id;
-    const limit = Number((req as any).query?.limit) || 5;
-
-    if (!userId) {
-      return res.status(401).json({
-        success: false,
-        error: { code: "UNAUTHORIZED", message: "User ID not found in session" },
-      });
-    }
-
-    const filter: any = { customerUserId: userId };
-
-    const recentOrders = await orderCollection
-      .find(filter)
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .toArray();
-
-    const orderDocs = recentOrders.map((order) => ({
-      orderId: order._id.toString(),
-      orderNumber: order.orderNumber,
-      date: order.createdAt instanceof Date ? order.createdAt.toISOString() : order.createdAt,
-      total: order.pricing?.finalPayableAmount ?? order.pricing?.finalTotal ?? 0,
-      status: order.orderStatus ?? order.status ?? "pending",
-      paymentStatus: order.paymentStatus,
-      itemsCount: (order.items ?? []).reduce(
-        (total, item) => total + (item.quantity ?? 0),
-        0
-      ),
-    }));
-
-    return res.status(200).json({
-      success: true,
-      data: { orders: orderDocs },
-      meta: {
-        requestId: (req.headers["x-request-id"] as string) || "",
-        timestamp: new Date().toISOString(),
-      },
-    });
-  } catch (error) {
-    console.error("Error fetching recent orders:", error);
-    return res.status(500).json({
-      success: false,
-      error: { code: "INTERNAL_ERROR", message: "Failed to fetch recent orders" },
-    });
-  }
-});
+router.post(
+  "/:orderId/cancel",
+  handle(async (req, res) => {
+    sendSuccess(req, res, await ordersService.cancelCustomerOrder(req.user!.id, req.params.orderId as string));
+  }),
+);
 
 export default router;

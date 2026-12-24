@@ -1,9 +1,10 @@
 import { ObjectId } from "mongodb";
 import { db } from "../../config/db.ts";
 
-export type PaymentGateway = "sslcommerz";
+export type PaymentGateway = "sslcommerz" | "cod";
 
 export type PaymentStatus =
+  | "UNPAID"
   | "PENDING"
   | "INITIATED"
   | "PAID"
@@ -13,11 +14,11 @@ export type PaymentStatus =
   | "REFUNDED";
 
 export interface Payment {
-  _id?: ObjectId;
+  _id?: ObjectId | string;
 
-  orderId: ObjectId;
-  customerId: ObjectId;
-  storeId: ObjectId;
+  orderId: ObjectId | string;
+  customerId: ObjectId | string;
+  storeId: ObjectId | string;
 
   gateway: PaymentGateway;
 
@@ -49,4 +50,4 @@ export interface Payment {
   paidAt?: Date;
 }
 
-export const paymentCollection=db.collection<Payment>("payments");
+export const paymentCollection = db.collection<Payment>("payments");

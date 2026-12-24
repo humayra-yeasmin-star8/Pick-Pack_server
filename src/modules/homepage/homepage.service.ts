@@ -198,14 +198,23 @@ const getCollections = async (): Promise<IHomepageCollection[]> => {
   const [doc, products, categories] = await Promise.all([
     loadHomepageDoc(),
     loadVisibleProducts(),
-    categoryCollection.find({ isActive: { $ne: false } }).toArray(),
+    categoryCollection.find({}).toArray(),
   ]);
+  const slugOf = (category: (typeof categories)[number]) => category.slug || slugify(category.name ?? "");
+  const active = categories.filter((category) => category.isActive !== false);
   const saved = Array.isArray(doc?.collections) ? (doc!.collections as unknown[]) : [];
-  const collections = saved.map(normalizeCollection).filter((c): c is IHomepageCollection => Boolean(c));
+  const collections = saved
+    .map(normalizeCollection)
+    .filter((c): c is IHomepageCollection => Boolean(c))
+    // Hide a saved collection once every category in it has been deactivated.
+    .filter((c) => {
+      const covers = (category: (typeof categories)[number]) => categoryMatches(slugOf(category), c.slug);
+      return active.some(covers) || !categories.some(covers);
+    });
 
   // Categories without a saved collection would otherwise be unreachable.
-  for (const category of categories) {
-    const slug = category.slug || slugify(category.name ?? "");
+  for (const category of active) {
+    const slug = slugOf(category);
     if (collections.some((c) => categoryMatches(slug, c.slug))) continue;
     const extra = normalizeCollection({ ...category, slug }, collections.length);
     if (extra) collections.push(extra);

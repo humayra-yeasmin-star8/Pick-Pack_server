@@ -11,6 +11,8 @@ import { uploadsRouter } from "../uploads/uploads.routes.ts";
 import { storesRouter } from "../stores/stores.route.ts";
 import ordersCustomerRouter from "../orders/orders.customer.route.ts";
 import cartRouter from "../cart/cart.route.ts";
+import { checkoutRouter } from "../checkout/checkout.route.ts";
+import { usersRouter } from "../users/users.route.ts";
 
 const router = Router();
 
@@ -26,5 +28,7 @@ router.use("/uploads", uploadsRouter);
 router.use("/stores", storesRouter);
 router.use("/orders", ordersCustomerRouter);
 router.use("/cart", cartRouter);
+router.use("/checkout", checkoutRouter);
+router.use("/users", usersRouter);
 
 export default router;

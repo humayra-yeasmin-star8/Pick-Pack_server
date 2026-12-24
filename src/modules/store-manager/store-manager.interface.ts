@@ -63,6 +63,11 @@ export interface StoreManagerOrder {
   itemCount: number;
   placedAt: string | null;
   createdAt: string | null;
+  /** Statuses this order may move to next. */
+  nextStatuses: string[];
+  items: Array<{ name: string; unit: string; quantity: number; lineTotal: number }>;
+  deliveryAddress: object | null;
+  customerNote: string;
 }
 
 export interface StoreManagerProfile {

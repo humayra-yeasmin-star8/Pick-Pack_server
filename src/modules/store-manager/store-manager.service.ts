@@ -1,8 +1,11 @@
 ﻿import { ObjectId, type Filter, type Sort } from "mongodb";
 
 import { db } from "../../config/db.ts";
+import { HttpError } from "../../lib/http.ts";
 import { categoryCollection, type ICategory } from "../categories/categories.interface.ts";
 import { orderCollection, type IOrder } from "../orders/orders.interface.ts";
+import { changeOrderStatus, statusFilter } from "../orders/orders.service.ts";
+import { ORDER_STATUSES, currentStatus, nextStatuses, parseOrderStatus } from "../orders/orders.status.ts";
 import { productCollection, type IProduct } from "../products/products.interface.ts";
 import { storeCollection, type IStore } from "../stores/stores.interface.ts";
 
@@ -16,7 +19,6 @@ import type {
 } from "./store-manager.interface.ts";
 import {
   MAX_PAGE_SIZE,
-  normalizeOrderAction,
   parsePagination,
   parseSort,
   readQueryString,
@@ -39,16 +41,7 @@ type UserDocument = {
 
 const userCollection = db.collection<UserDocument>("user");
 
-export class StoreManagerError extends Error {
-  readonly status: number;
-  readonly code: string;
-
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
+export class StoreManagerError extends HttpError {}
 
 function validationError(message: string): never {
   throw new StoreManagerError(400, "VALIDATION_ERROR", message);
@@ -175,10 +168,6 @@ function isOutOfStock(stockQuantity: number): boolean {
   return stockQuantity <= 0;
 }
 
-function orderStatusValue(order: IOrder): string {
-  return String(order.orderStatus ?? order.status ?? "pending");
-}
-
 function orderFinalTotal(order: IOrder): number {
   return roundCurrency(toNumber(order.pricing?.finalTotal ?? order.pricing?.finalPayableAmount ?? 0));
 }
@@ -246,7 +235,7 @@ function mapOrder(order: IOrder, customerName: string | null): StoreManagerOrder
     customerId: idToString(order.customerUserId),
     customerName,
     storeId: idToString(order.storeId),
-    status: orderStatusValue(order),
+    status: currentStatus(order),
     deliveryStatus: (order as any).deliveryStatus ?? (order as any).delivery?.status ?? null,
     paymentStatus: order.paymentStatus ?? "pending",
     paymentMethod: order.paymentMethod ?? "",
@@ -255,6 +244,17 @@ function mapOrder(order: IOrder, customerName: string | null): StoreManagerOrder
     itemCount: orderItemCount(order),
     placedAt: toIso(order.placedAt),
     createdAt: toIso(order.createdAt),
+    nextStatuses: nextStatuses(order),
+    items: (order.items ?? []).map((item) => ({
+      name: item.name ?? "",
+      unit: item.unit ?? "",
+      quantity: item.quantity ?? 1,
+      lineTotal: roundCurrency(
+        item.lineTotal ?? toNumber(item.unitPrice ?? item.price) * (item.quantity ?? 1),
+      ),
+    })),
+    deliveryAddress: order.deliveryAddress ?? null,
+    customerNote: order.customerNote ?? "",
   };
 }
 
@@ -332,11 +332,11 @@ export async function getDashboardSummary(
         { $match: orderFilter as unknown as Record<string, unknown> },
         {
           $match: {
-            $or: [
-              { orderStatus: { $nin: ["cancelled", "canceled"] } },
-              { status: { $nin: ["cancelled", "canceled"] } },
-              { orderStatus: { $exists: false }, status: { $exists: false } },
-            ],
+            $expr: {
+              $not: [
+                { $in: [{ $ifNull: ["$orderStatus", "$status"] }, ["cancelled", "canceled"]] },
+              ],
+            },
           },
         },
         {
@@ -454,7 +454,7 @@ export async function createProduct(
   const category = await categoryCollection.findOne({
     _id: { $in: idCandidates(input.categoryId) },
   } as Filter<ICategory>);
-  if (!category) validationError("categoryId does not reference an existing category.");
+  if (!category || category.isActive === false) validationError("Choose an active category.");
 
   const now = new Date();
   const doc: Omit<IProduct, "_id"> = {
@@ -554,26 +554,10 @@ export async function listOrders(
   const sort = parseSort(query, ORDER_SORT_FIELDS, "createdAt", "desc");
   if (!sort.ok) validationError(sort.message);
 
-  const filter: Filter<IOrder> = { ...storeIdFilterForOrder(store._id) };
-  const status = readQueryString(query, "status");
-  if (status) {
-    // Support filtering by canonical stored values and common aliases.
-    const normalized = status.trim().toLowerCase();
-    const statusMap: Record<string, string[]> = {
-      pending: ["pending"],
-      confirmed: ["confirmed"],
-      cancelled: ["cancelled", "canceled"],
-      canceled: ["cancelled", "canceled"],
-      packing: ["packing", "ready_for_delivery", "processing"],
-      ready_for_delivery: ["packing", "ready_for_delivery"],
-      delivery_ongoing: ["delivery_ongoing", "out_for_delivery"],
-      out_for_delivery: ["delivery_ongoing", "out_for_delivery"],
-      delivered: ["delivered", "completed"],
-      completed: ["delivered", "completed"],
-    };
-    const values = statusMap[normalized] ?? [normalized];
-    filter.$or = [{ orderStatus: { $in: values } }, { status: { $in: values } }] as any;
-  }
+  const filter: Filter<IOrder> = {
+    ...storeIdFilterForOrder(store._id),
+    ...statusFilter(readQueryString(query, "status")),
+  };
 
   // search by orderNumber (safe regex) or customer name resolved post-query is expensive;
   // support orderNumber prefix/contains search at DB level.
@@ -606,6 +590,17 @@ export async function listOrders(
   };
 }
 
+export async function getOrder(
+  userId: string,
+  orderId: string,
+  storeIds: string[] = [],
+): Promise<StoreManagerOrder> {
+  const store = await requireOwnedStore(userId, storeIds);
+  const order = await getOwnedOrderOrThrow(store._id, orderId);
+  const names = await loadUserNames([idToString(order.customerUserId)]);
+  return mapOrder(order, names.get(idToString(order.customerUserId)) ?? null);
+}
+
 export async function updateOrderStatus(
   userId: string,
   orderId: string,
@@ -615,44 +610,15 @@ export async function updateOrderStatus(
   const store = await requireOwnedStore(userId, storeIds);
   const existing = await getOwnedOrderOrThrow(store._id, orderId);
 
-  const normalized = normalizeOrderAction(body.status ?? body.action);
-  if (!normalized.ok) validationError(normalized.message);
+  const next = parseOrderStatus(body.status ?? body.action);
+  if (!next) validationError(`status must be one of: ${ORDER_STATUSES.join(", ")}.`);
 
-  const now = new Date();
-  const update: Record<string, unknown> = {
-    orderStatus: normalized.value.orderStatus,
-    status: normalized.value.orderStatus,
-    updatedAt: now,
-  };
-  if (normalized.value.deliveryStatus) {
-    update.deliveryStatus = normalized.value.deliveryStatus;
-    // Keep legacy delivery.status in sync for existing seed/docs shape.
-    (update as any)["delivery.status"] = normalized.value.deliveryStatus;
-  }
-  if (normalized.value.orderStatus === "cancelled") {
-    update.cancelledAt = now;
-  }
-  if (normalized.value.orderStatus === "delivered") {
-    update.deliveredAt = now;
-  }
-
-  const historyEntry = {
-    status: normalized.value.orderStatus,
-    deliveryStatus: normalized.value.deliveryStatus ?? null,
-    changedBy: userId,
-    changedAt: now,
-    note: `Status updated by store manager (${normalized.value.action}).`,
-  };
-
-  await orderCollection.updateOne(
-    { _id: existing._id } as Filter<IOrder>,
-    {
-      $set: update,
-      $push: { statusHistory: historyEntry } as any,
-    },
+  const updated = await changeOrderStatus(
+    existing,
+    next,
+    { userId, role: "store_manager" },
+    "Updated by the store.",
   );
-
-  const updated = await getOwnedOrderOrThrow(store._id, orderId);
   const userNames = await loadUserNames([idToString(updated.customerUserId)]);
   return mapOrder(updated, userNames.get(idToString(updated.customerUserId)) ?? null);
 }

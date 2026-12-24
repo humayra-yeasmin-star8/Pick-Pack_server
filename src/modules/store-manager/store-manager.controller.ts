@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 
 import * as storeManagerService from "./store-manager.service.ts";
-import { StoreManagerError } from "./store-manager.service.ts";
+import { HttpError } from "../../lib/http.ts";
 
 type Handler = (req: Request, res: Response) => Promise<void>;
 
@@ -43,7 +43,7 @@ function handle(handler: Handler): Handler {
     try {
       await handler(req, res);
     } catch (error) {
-      if (error instanceof StoreManagerError) {
+      if (error instanceof HttpError) {
         res
           .status(error.status)
           .json(errorEnvelope(req, error.code, error.message));
@@ -144,6 +144,15 @@ const listOrders = handle(async (req, res) => {
   sendSuccess(req, res, result.items, { pagination: result.pagination });
 });
 
+const getOrder = handle(async (req, res) => {
+  const { userId, storeIds } = actor(req);
+  sendSuccess(
+    req,
+    res,
+    await storeManagerService.getOrder(userId, req.params.orderId as string, storeIds),
+  );
+});
+
 const updateOrderStatus = handle(async (req, res) => {
   const { userId, storeIds } = actor(req);
   const body = (req.body ?? {}) as Record<string, unknown>;
@@ -179,6 +188,7 @@ export default {
   updateProduct,
   deleteProduct,
   listOrders,
+  getOrder,
   updateOrderStatus,
   getProfile,
   updateProfile,

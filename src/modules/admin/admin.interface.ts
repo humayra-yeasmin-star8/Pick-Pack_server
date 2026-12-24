@@ -50,7 +50,9 @@ export interface AdminProduct {
   name: string;
   description: string;
   storeId: string;
+  storeName: string | null;
   categoryId: string;
+  categoryName: string | null;
   price: number;
   stockQuantity: number;
   unit: string;

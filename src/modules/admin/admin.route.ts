@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import { requireAdminResourceAccess } from "../../middlewares/index.ts";
+import categoryController from "../categories/categories.controller.ts";
 import adminController from "./admin.controller.ts";
 
 export const adminRouter = Router();
@@ -13,6 +14,14 @@ adminRouter.get("/dashboard/summary", adminController.getDashboardSummary);
 
 adminRouter.get("/users", adminController.listUsers);
 adminRouter.patch("/users/:userId/status", adminController.updateUserStatus);
+
+adminRouter.patch("/users/:userId/role", adminController.updateUserRole);
+
+adminRouter.get("/categories", categoryController.listAllCategories);
+adminRouter.post("/categories", categoryController.createCategory);
+adminRouter.patch("/categories/:categoryId", categoryController.updateCategory);
+adminRouter.patch("/categories/:categoryId/status", categoryController.updateCategory);
+adminRouter.delete("/categories/:categoryId", categoryController.deleteCategory);
 
 adminRouter.get("/stores", adminController.listStores);
 adminRouter.patch("/stores/:storeId/status", adminController.updateStoreStatus);

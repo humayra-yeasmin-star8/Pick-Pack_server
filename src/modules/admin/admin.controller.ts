@@ -2,7 +2,8 @@ import type { Request, Response } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 
 import * as adminService from "./admin.service.ts";
-import { AdminError, type QueryParams } from "./admin.service.ts";
+import { HttpError } from "../../lib/http.ts";
+import type { QueryParams } from "./admin.service.ts";
 
 type Handler = (req: Request, res: Response) => Promise<void>;
 
@@ -44,7 +45,7 @@ function handle(handler: Handler): Handler {
     try {
       await handler(req, res);
     } catch (error) {
-      if (error instanceof AdminError) {
+      if (error instanceof HttpError) {
         res
           .status(error.status)
           .json(errorEnvelope(req, error.code, error.message));
@@ -92,6 +93,15 @@ const updateUserStatus = handle(async (req, res) => {
   const user = await adminService.updateUserStatus(
     param(req, "userId"),
     body(req).status,
+    req.user?.id ?? "",
+  );
+  sendSuccess(req, res, user);
+});
+
+const updateUserRole = handle(async (req, res) => {
+  const user = await adminService.updateUserRole(
+    param(req, "userId"),
+    body(req).role,
     req.user?.id ?? "",
   );
   sendSuccess(req, res, user);
@@ -157,6 +167,7 @@ const adminController = {
   getDashboardSummary,
   listUsers,
   updateUserStatus,
+  updateUserRole,
   listStores,
   updateStoreStatus,
   listProducts,
