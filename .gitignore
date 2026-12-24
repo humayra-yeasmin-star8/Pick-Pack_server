@@ -27,3 +27,5 @@ Thumbs.db
 
 # Uploaded product images
 /uploads/
+
+.vercel

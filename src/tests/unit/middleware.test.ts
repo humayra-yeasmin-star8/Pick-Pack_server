@@ -1,6 +1,6 @@
 import test, { after, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { disconnectFromMongoDB } from "../../config/db.ts";
+import { client, disconnectFromMongoDB, ensureConnected } from "../../config/db.ts";
 import type { NextFunction, Request, Response } from "express";
 
 import { auth } from "../../modules/auth/auth.ts";
@@ -469,4 +469,20 @@ test("5. Admin access: admins can access protected admin routes", async (t) => {
 
     assert.equal(result.nextCalled, true);
   });
+});
+
+test("a broken database connection is opened again, once", async () => {
+  let attempts = 0;
+  const connect = mock.method(client, "connect", async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error("paused while connecting");
+    return client;
+  });
+  await ensureConnected();
+  assert.equal(attempts, 2);
+
+  connect.mock.mockImplementation(async () => {
+    throw new Error("database is down");
+  });
+  await assert.rejects(ensureConnected(), /database is down/);
 });

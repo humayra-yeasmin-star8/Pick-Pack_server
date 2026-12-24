@@ -2,7 +2,9 @@
 import dotenv from "dotenv";
 dotenv.config();
 
-export const client = new MongoClient(process.env.Mongodb_URL as string);
+export const client = new MongoClient(process.env.Mongodb_URL as string, {
+  serverSelectionTimeoutMS: 10_000,
+});
 
 export async function connectToMongoDB() {
   try {
@@ -12,6 +14,15 @@ export async function connectToMongoDB() {
   } catch (err) {
     console.dir(err);
   }
+}
+
+/**
+ * Resolves once the database can be used. Vercel pauses the API between
+ * requests, which can break a connection that was still being opened, and the
+ * driver does not reopen it by itself. So a failed attempt is tried once more.
+ */
+export async function ensureConnected(): Promise<void> {
+  await client.connect().catch(() => client.connect());
 }
 
 export const db = client.db("PickAndPack");
