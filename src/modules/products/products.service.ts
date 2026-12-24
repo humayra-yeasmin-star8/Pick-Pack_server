@@ -1,6 +1,6 @@
 import { ObjectId, type Document } from "mongodb";
 
-import { resolveImage, slugify } from "../../lib/catalog-media.ts";
+import { PRODUCT_PLACEHOLDER_IMAGE, resolveImage, slugify } from "../../lib/catalog-media.ts";
 import { categoryCollection } from "../categories/categories.interface.ts";
 import { storeCollection } from "../stores/stores.interface.ts";
 import {
@@ -117,7 +117,7 @@ function toCatalogProduct(
         }
       : {}),
     unit: doc.unit ?? "",
-    imageUrl: resolveImage(doc.imageUrl ?? doc.imageUrls?.[0], slug),
+    imageUrl: resolveImage(doc.imageUrl ?? doc.imageUrls?.[0], slug, [PRODUCT_PLACEHOLDER_IMAGE]),
     rating: doc.rating ?? 0,
     reviewCount: doc.reviewCount ?? 0,
     stockQuantity,
