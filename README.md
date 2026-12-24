@@ -17,6 +17,7 @@ The server for Pick&Pack, an online grocery marketplace for Bangladesh. It store
 - Order steps from pending to delivered
 - Store registration with admin approval
 - Product photo upload, stored online with Cloudinary
+- AI shopping assistant (Google Gemini) that suggests products from the real catalogue
 - Admin control of stores, products, categories and users
 - Blocking a store manager stops their login, hides their store and refuses new orders until they are reactivated
 
@@ -62,6 +63,7 @@ You need Node.js 20.19 or newer and a MongoDB Atlas database.
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Online photo storage; needed on the live server |
 | `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD` | SSLCommerz store keys |
 | `SSLCOMMERZ_LIVE` | `false` for test payments, `true` for real ones |
+| `GEMINI_API_KEY` | Google Gemini key for the shopping assistant |
 
 ### Commands
 
@@ -80,7 +82,7 @@ All start with `/api/v1`.
 |---|---|
 | `/auth/*` | Everyone |
 | `/homepage/*`, `/products`, `/stores` | Everyone |
-| `/cart`, `/checkout`, `/orders` | Customers |
+| `/cart`, `/checkout`, `/orders`, `/ai/chat` | Customers |
 | `/payments/sslcommerz/initiate` | Customers, for their own order |
 | `/payments/sslcommerz/ipn`, `/success`, `/fail`, `/cancel` | Called when SSLCommerz sends a result |
 | `/users/me` | Anyone logged in |
@@ -88,6 +90,10 @@ All start with `/api/v1`.
 | `/admin/*` | Admins |
 
 With the Cloudinary settings filled in, product photos are stored online. Without them, photos go to `uploads/` on the server's disk, which many hosts clear on each deploy, so fill them in on the live server.
+
+## Shopping assistant
+
+`POST /ai/chat` sends the conversation and the current product list to Gemini. Names, prices and stock in the suggestions come from the database, not from the AI. No customer details are sent. Each customer can ask 8 questions a minute and 50 a day.
 
 ## Online payments
 

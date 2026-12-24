@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/tests/unit/middleware.test.ts src/tests/integration/routes.test.ts src/tests/integration/stores.test.ts src/tests/integration/shopping.test.ts src/tests/integration/orders.test.ts src/tests/integration/uploads.test.ts src/tests/integration/payments.test.ts src/tests/integration/login.test.ts"
+    "test": "tsx --test src/tests/unit/middleware.test.ts src/tests/integration/routes.test.ts src/tests/integration/stores.test.ts src/tests/integration/shopping.test.ts src/tests/integration/orders.test.ts src/tests/integration/uploads.test.ts src/tests/integration/payments.test.ts src/tests/integration/login.test.ts src/tests/integration/ai.test.ts"
   },
   "keywords": [],
   "author": "",

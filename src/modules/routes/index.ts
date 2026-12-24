@@ -13,6 +13,7 @@ import ordersCustomerRouter from "../orders/orders.customer.route.ts";
 import cartRouter from "../cart/cart.route.ts";
 import { checkoutRouter } from "../checkout/checkout.route.ts";
 import { usersRouter } from "../users/users.route.ts";
+import { aiRouter } from "../ai/ai.route.ts";
 
 const router = Router();
 
@@ -30,5 +31,6 @@ router.use("/orders", ordersCustomerRouter);
 router.use("/cart", cartRouter);
 router.use("/checkout", checkoutRouter);
 router.use("/users", usersRouter);
+router.use("/ai", aiRouter);
 
 export default router;
