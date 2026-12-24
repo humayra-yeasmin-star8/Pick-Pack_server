@@ -112,7 +112,8 @@ function errorCode(body: unknown): string | undefined {
 
 test("1. Authentication: protected API routes reject unauthenticated requests", async (t) => {
   const protectedRoutes: Array<{ method: string; path: string }> = [
-    { method: "GET", path: "/api/v1/products" },
+    { method: "GET", path: "/api/v1/cart" },
+    { method: "POST", path: "/api/v1/cart/items" },
     { method: "GET", path: "/api/v1/discounts" },
     {
       method: "POST",

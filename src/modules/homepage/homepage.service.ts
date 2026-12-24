@@ -1,10 +1,16 @@
 ﻿import { db } from "../../config/db.ts";
-import { productCollection } from "../products/products.interface.ts";
-import type { IProduct } from "../products/products.interface.ts";
+import {
+  BANNER_IMAGE_POOL,
+  PRODUCT_IMAGE_POOL,
+  resolveImage,
+  slugify,
+} from "../../lib/catalog-media.ts";
+import { categoryCollection } from "../categories/categories.interface.ts";
+import type { CatalogProduct } from "../products/products.interface.ts";
+import { categoryMatches, loadVisibleProducts } from "../products/products.service.ts";
 import type {
   IHeroBanner,
   IHomepageCollection,
-  IHomepageProduct,
   IHomepageStore,
   IHomepageTrustItem,
 } from "./homepage.interface.ts";
@@ -26,61 +32,13 @@ const asNumber = (value: unknown, fallback = 0): number =>
 const asBoolean = (value: unknown, fallback = false): boolean =>
   typeof value === "boolean" ? value : fallback;
 
-function slugify(value: string): string {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
-
-const PRODUCT_IMAGE_POOL = [
-  "https://images.unsplash.com/photo-1610832958506-aa56368176cf?auto=format&fit=crop&w=800&q=80",
-  "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80",
-  "https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?auto=format&fit=crop&w=800&q=80",
-  "https://images.unsplash.com/photo-1628088062854-d1870b4553da?auto=format&fit=crop&w=800&q=80",
-  "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=800&q=80",
-  "https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=800&q=80",
-  "https://images.unsplash.com/photo-1604719312566-8912e9227c6a?auto=format&fit=crop&w=800&q=80",
-  "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=800&q=80",
-];
-
-const BANNER_IMAGE_POOL = [
-  "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1600&q=80",
-  "https://images.unsplash.com/photo-1610832958506-aa56368176cf?auto=format&fit=crop&w=1600&q=80",
-  "https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=1600&q=80",
-  "https://images.unsplash.com/photo-1604719312566-8912e9227c6a?auto=format&fit=crop&w=1600&q=80",
-  "https://images.unsplash.com/photo-1488459716781-31db52582fe9?auto=format&fit=crop&w=1600&q=80",
-];
-
-function pickImage(seed: string, pool: string[]): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  return pool[hash % pool.length] ?? pool[0]!;
-}
-
-function resolveImage(value: unknown, seed: string, pool = PRODUCT_IMAGE_POOL): string {
-  const raw = asString(value);
-  if (raw && /^https?:\/\//i.test(raw)) {
-    // Avoid broken placeholder hosts; keep real image CDNs.
-    try {
-      const host = new URL(raw).hostname.toLowerCase();
-      if (host === "example.com" || host === "www.example.com" || host.endsWith(".example.com")) {
-        return pickImage(seed || raw, pool);
-      }
-    } catch {
-      return pickImage(seed || raw, pool);
-    }
-    return raw;
-  }
-  // Local /images/* paths from seed JSON may not exist in web/public; use a stable
-  // high-quality fallback so the UI renders reliably.
-  if (raw.startsWith("/images/") || !raw) return pickImage(seed || raw || "pick-pack", pool);
-  if (raw.startsWith("/")) return raw;
-  return pickImage(seed || raw, pool);
-}
-
 // -------------------- Normalizers for MongoDB homepage JSON --------------------
+
+/** Saved banners may link to pages that do not exist; send those to the shop. */
+function resolveBannerHref(href: string): string {
+  if (/^\/deals(?=$|\?)/.test(href)) return "/shop?collection=special-offers";
+  return href.replace(/^\/products(?=$|\?)/, "/shop") || "/shop";
+}
 
 function normalizeHeroBanner(item: unknown, index: number): IHeroBanner | null {
   if (!item || typeof item !== "object") return null;
@@ -95,7 +53,7 @@ function normalizeHeroBanner(item: unknown, index: number): IHeroBanner | null {
     description: asString(r.subtitle) || asString(r.description),
     imageUrl: resolveImage(r.image ?? r.imageUrl, `${title}-${index}`, BANNER_IMAGE_POOL),
     ctaLabel: asString(r.buttonText) || asString(r.ctaLabel) || "Shop Now",
-    ctaHref: asString(r.buttonLink) || asString(r.ctaHref) || "/shop",
+    ctaHref: resolveBannerHref(asString(r.buttonLink) || asString(r.ctaHref)),
     theme: (asString(r.theme) as IHeroBanner["theme"]) || themes[index % themes.length],
     isActive: asBoolean(r.isActive, true),
   };
@@ -115,46 +73,6 @@ function normalizeCollection(item: unknown, index: number): IHomepageCollection 
     imageUrl: resolveImage(r.image ?? r.imageUrl, slug || name, PRODUCT_IMAGE_POOL),
     itemCount: asNumber(r.productCount ?? r.itemCount, 0),
     href: asString(r.href) || `/shop?category=${encodeURIComponent(slug)}`,
-  };
-}
-
-function normalizeProduct(item: unknown, index: number): IHomepageProduct | null {
-  if (!item || typeof item !== "object") return null;
-  const r = item as AnyRecord;
-  const name = asString(r.name);
-  if (!name) return null;
-  const price = asNumber(r.price, 0);
-  const originalPriceRaw = r.originalPrice;
-  const originalPrice = typeof originalPriceRaw === "number" && originalPriceRaw > price ? originalPriceRaw : undefined;
-  const discountPercentRaw = r.discountPercent ?? r.discountPercentage;
-  const discountPercent =
-    typeof discountPercentRaw === "number" && discountPercentRaw > 0
-      ? Math.round(discountPercentRaw)
-      : originalPrice
-        ? Math.round(((originalPrice - price) / originalPrice) * 100)
-        : undefined;
-  const stockQuantity = r.stockQuantity;
-  const inStock =
-    typeof stockQuantity === "number"
-      ? stockQuantity > 0 && asBoolean(r.isActive, true)
-      : asBoolean(r.inStock, asBoolean(r.isActive, true));
-
-  return {
-    id: asString(r._id) || asString(r.id) || asString(r.slug) || `p-${index + 1}`,
-    name,
-    description: asString(r.description, "Fresh quality product from PickAndPack."),
-    categoryName: asString(r.categoryName) || asString(r.category) || "Grocery",
-    storeId: asString(r.storeId, "store"),
-    storeName: asString(r.storeName, "PickAndPack Partner Store"),
-    price,
-    originalPrice,
-    discountPercent,
-    unit: asString(r.unit, "1 unit"),
-    imageUrl: resolveImage(r.image ?? r.imageUrl, asString(r.slug) || name, PRODUCT_IMAGE_POOL),
-    rating: typeof r.rating === "number" && Number.isFinite(r.rating) ? Math.max(0, Math.min(5, r.rating)) : 4.7,
-    reviewCount: typeof r.reviewCount === "number" && Number.isFinite(r.reviewCount) ? Math.max(0, Math.round(r.reviewCount)) : 24,
-    inStock,
-    tag: asString(r.tag) || asString(r.badge) || (discountPercent ? `${discountPercent}% off` : undefined),
   };
 }
 
@@ -245,27 +163,26 @@ async function loadHomepageDoc(): Promise<AnyRecord | null> {
   return null;
 }
 
-async function loadProductsFromCollection(): Promise<IHomepageProduct[]> {
-  try {
-    const products = (await productCollection.find({}).toArray()) as (IProduct & AnyRecord)[];
-    // Skip the homepage-config document if it lives in products collection.
-    const realProducts = products.filter((p) => !("heroBanners" in p) && !("popularProducts" in p));
-    return realProducts
-      .filter((p) => asBoolean((p as AnyRecord).isActive, true))
-      .map((p, i) => normalizeProduct(p as unknown as AnyRecord, i))
-      .filter((p): p is IHomepageProduct => Boolean(p && p.id && p.name));
-  } catch (error) {
-    console.error("Failed to load homepage products from MongoDB:", error);
-    return [];
-  }
-}
+const SECTION_SIZE = 8;
 
-function pickByCategory(products: IHomepageProduct[], keywords: string[], limit: number): IHomepageProduct[] {
-  const matched = products.filter((p) => {
-    const hay = `${p.categoryName} ${p.name} ${p.description}`.toLowerCase();
-    return keywords.some((k) => hay.includes(k));
+/**
+ * The homepage document only suggests which products to feature. The products
+ * themselves always come from the catalog, so price, discount, stock and links
+ * are real. Suggestions without a matching product are skipped.
+ */
+async function pickFeatured(
+  section: string,
+  products: CatalogProduct[],
+  fallback: CatalogProduct[],
+): Promise<CatalogProduct[]> {
+  const doc = await loadHomepageDoc();
+  const raw = Array.isArray(doc?.[section]) ? (doc[section] as unknown[]) : [];
+  const slugs = raw.flatMap((item) => {
+    const r = (item ?? {}) as AnyRecord;
+    return [asString(r.slug), slugify(asString(r.name))];
   });
-  return (matched.length > 0 ? matched : products).slice(0, limit);
+  const featured = products.filter((p) => slugs.includes(p.slug) || slugs.includes(slugify(p.name)));
+  return [...new Set([...featured, ...fallback])].slice(0, SECTION_SIZE);
 }
 
 // -------------------- Public getters (used by controllers) --------------------
@@ -278,39 +195,46 @@ const getHeroBanners = async (): Promise<IHeroBanner[]> => {
 };
 
 const getCollections = async (): Promise<IHomepageCollection[]> => {
-  const doc = await loadHomepageDoc();
-  const raw = Array.isArray(doc?.collections) ? (doc!.collections as unknown[]) : [];
-  return raw.map(normalizeCollection).filter((c): c is IHomepageCollection => Boolean(c));
+  const [doc, products, categories] = await Promise.all([
+    loadHomepageDoc(),
+    loadVisibleProducts(),
+    categoryCollection.find({ isActive: { $ne: false } }).toArray(),
+  ]);
+  const saved = Array.isArray(doc?.collections) ? (doc!.collections as unknown[]) : [];
+  const collections = saved.map(normalizeCollection).filter((c): c is IHomepageCollection => Boolean(c));
+
+  // Categories without a saved collection would otherwise be unreachable.
+  for (const category of categories) {
+    const slug = category.slug || slugify(category.name ?? "");
+    if (collections.some((c) => categoryMatches(slug, c.slug))) continue;
+    const extra = normalizeCollection({ ...category, slug }, collections.length);
+    if (extra) collections.push(extra);
+  }
+
+  return collections.map((c) => ({
+    ...c,
+    itemCount: products.filter((p) => categoryMatches(p.categorySlug, c.slug)).length,
+  }));
 };
 
-const getPopularProducts = async (): Promise<IHomepageProduct[]> => {
-  const doc = await loadHomepageDoc();
-  const raw = Array.isArray(doc?.popularProducts) ? (doc!.popularProducts as unknown[]) : [];
-  const fromDoc = raw.map(normalizeProduct).filter((p): p is IHomepageProduct => Boolean(p));
-  if (fromDoc.length > 0) return fromDoc;
-  const products = await loadProductsFromCollection();
-  const tagged = products.filter((p) => /popular|best|bestseller|top/i.test(p.tag ?? ""));
-  return (tagged.length >= 4 ? tagged : products).slice(0, 8);
+const getPopularProducts = async (): Promise<CatalogProduct[]> => {
+  const products = await loadVisibleProducts();
+  return pickFeatured("popularProducts", products, products);
 };
 
-const getFreshPicks = async (): Promise<IHomepageProduct[]> => {
-  const doc = await loadHomepageDoc();
-  const raw = Array.isArray(doc?.freshPicks) ? (doc!.freshPicks as unknown[]) : [];
-  const fromDoc = raw.map(normalizeProduct).filter((p): p is IHomepageProduct => Boolean(p));
-  if (fromDoc.length > 0) return fromDoc;
-  const products = await loadProductsFromCollection();
-  return pickByCategory(products, ["fruit", "vegetable", "fresh", "green", "leaf", "veg"], 8);
+const getFreshPicks = async (): Promise<CatalogProduct[]> => {
+  const products = await loadVisibleProducts();
+  const produce = products.filter((p) => categoryMatches(p.categorySlug, "fruits-vegetables"));
+  return pickFeatured("freshPicks", products, produce);
 };
 
-const getBestDeals = async (): Promise<IHomepageProduct[]> => {
-  const doc = await loadHomepageDoc();
-  const raw = Array.isArray(doc?.bestDeals) ? (doc!.bestDeals as unknown[]) : [];
-  const fromDoc = raw.map(normalizeProduct).filter((p): p is IHomepageProduct => Boolean(p));
-  if (fromDoc.length > 0) return fromDoc;
-  const products = await loadProductsFromCollection();
-  const deals = products.filter((p) => (p.discountPercent ?? 0) > 0 || (p.originalPrice ?? 0) > p.price);
-  const sorted = (deals.length > 0 ? deals : products).slice().sort((a, b) => (b.discountPercent ?? 0) - (a.discountPercent ?? 0));
-  return sorted.slice(0, 8);
+/** Every product a store manager has put on sale, biggest discount first. */
+const getBestDeals = async (): Promise<CatalogProduct[]> => {
+  const products = await loadVisibleProducts();
+  return products
+    .filter((p) => p.discountPercent !== undefined)
+    .sort((a, b) => (b.discountPercent ?? 0) - (a.discountPercent ?? 0))
+    .slice(0, SECTION_SIZE);
 };
 
 const getStores = async (): Promise<IHomepageStore[]> => {
@@ -319,16 +243,9 @@ const getStores = async (): Promise<IHomepageStore[]> => {
   return raw.map(normalizeStore).filter((s): s is IHomepageStore => Boolean(s));
 };
 
-const getNewArrivals = async (): Promise<IHomepageProduct[]> => {
-  const doc = await loadHomepageDoc();
-  const raw = Array.isArray(doc?.newArrivals) ? (doc!.newArrivals as unknown[]) : [];
-  const fromDoc = raw.map(normalizeProduct).filter((p): p is IHomepageProduct => Boolean(p));
-  if (fromDoc.length > 0) return fromDoc;
-  const products = await loadProductsFromCollection();
-  const tagged = products.filter((p) => /new|arrival/i.test(p.tag ?? ""));
-  const source = tagged.length >= 4 ? tagged : products.slice().reverse();
-  return source.slice(0, 8);
-};
+/** loadVisibleProducts returns newest first. */
+const getNewArrivals = async (): Promise<CatalogProduct[]> =>
+  (await loadVisibleProducts()).slice(0, SECTION_SIZE);
 
 const getWhyPickPack = async (): Promise<IHomepageTrustItem[]> => {
   const doc = await loadHomepageDoc();

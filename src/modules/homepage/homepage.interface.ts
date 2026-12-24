@@ -1,4 +1,6 @@
-﻿export interface IHeroBanner {
+﻿import type { CatalogProduct } from "../products/products.interface.ts";
+
+export interface IHeroBanner {
   id: string;
   badge: string;
   title: string;
@@ -18,24 +20,6 @@ export interface IHomepageCollection {
   imageUrl: string;
   itemCount: number;
   href: string;
-}
-
-export interface IHomepageProduct {
-  id: string;
-  name: string;
-  description: string;
-  categoryName: string;
-  storeId: string;
-  storeName: string;
-  price: number;
-  originalPrice?: number;
-  discountPercent?: number;
-  unit: string;
-  imageUrl: string;
-  rating: number;
-  reviewCount: number;
-  inStock: boolean;
-  tag?: string;
 }
 
 export interface IHomepageStore {
@@ -62,10 +46,10 @@ export interface IHomepageTrustItem {
 export interface IHomepagePayload {
   heroBanners: IHeroBanner[];
   collections: IHomepageCollection[];
-  popularProducts: IHomepageProduct[];
-  freshPicks: IHomepageProduct[];
-  bestDeals: IHomepageProduct[];
+  popularProducts: CatalogProduct[];
+  freshPicks: CatalogProduct[];
+  bestDeals: CatalogProduct[];
   stores: IHomepageStore[];
-  newArrivals: IHomepageProduct[];
+  newArrivals: CatalogProduct[];
   whyPickPack: IHomepageTrustItem[];
 }

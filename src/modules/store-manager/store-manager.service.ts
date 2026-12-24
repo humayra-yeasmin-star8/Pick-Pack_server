@@ -457,7 +457,7 @@ export async function createProduct(
   if (!category) validationError("categoryId does not reference an existing category.");
 
   const now = new Date();
-  const doc: IProduct = {
+  const doc: Omit<IProduct, "_id"> = {
     name: input.name,
     description: input.description,
     storeId: idToString(store._id),
