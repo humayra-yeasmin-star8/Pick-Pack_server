@@ -60,8 +60,6 @@ export function toCustomerOrder(order: IOrder, storeName: string) {
     status,
     paymentMethod: order.paymentMethod ?? "",
     paymentStatus: order.paymentStatus ?? "unpaid",
-    // Customers may cancel only before the store accepts the order.
-    canCancel: status === "pending" && order.paymentStatus?.toLowerCase() !== "paid",
     items: (order.items ?? []).map((item) => {
       const unitPrice = item.unitPrice ?? item.price ?? 0;
       const quantity = item.quantity ?? 1;
@@ -167,20 +165,6 @@ async function findOwnOrder(userId: string, orderId: string): Promise<IOrder> {
 
 export async function getCustomerOrder(userId: string, orderId: string): Promise<CustomerOrder> {
   return withStoreName(await findOwnOrder(userId, orderId));
-}
-
-export async function cancelCustomerOrder(userId: string, orderId: string): Promise<CustomerOrder> {
-  const order = await findOwnOrder(userId, orderId);
-  if (currentStatus(order) !== "pending") {
-    throw new HttpError(
-      409,
-      "ORDER_STATUS_CONFLICT",
-      "This order can no longer be cancelled because the store has already started on it.",
-    );
-  }
-  return withStoreName(
-    await changeOrderStatus(order, "cancelled", { userId, role: "customer" }, "Cancelled by the customer."),
-  );
 }
 
 /**

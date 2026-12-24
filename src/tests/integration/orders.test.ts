@@ -120,7 +120,7 @@ const stock = () => db.docs("products").map((product) => product.stockQuantity);
 test("checkout and orders are for signed-in customers only", async () => {
   const routes: Array<[string, string]> = [
     ["POST", "/checkout/preview"], ["POST", "/checkout/place-order"], ["GET", "/orders"],
-    ["GET", "/orders/stats"], ["GET", "/orders/x"], ["POST", "/orders/x/cancel"],
+    ["GET", "/orders/stats"], ["GET", "/orders/x"],
   ];
   for (const [method, path] of routes) {
     assert.equal((await call(method, path)).status, 401, path);
@@ -204,20 +204,19 @@ test("checkout rejects bad input, low stock, changed prices and empty carts", as
   assert.equal(db.docs("orders").length, 0);
 });
 
-test("customers see and cancel only their own orders", async () => {
+test("customers see only their own orders", async () => {
   const { data: order } = await place();
   assert.equal((await call("GET", `/orders/${order.id}`, CUSTOMER)).data.storeName, "Green Store");
   assert.equal((await call("GET", "/orders", CUSTOMER)).data.length, 1);
   assert.equal((await call("GET", "/orders", OTHER_CUSTOMER)).data.length, 0);
   assert.equal((await call("GET", `/orders/${order.id}`, OTHER_CUSTOMER)).status, 404);
-  assert.equal((await call("POST", `/orders/${order.id}/cancel`, OTHER_CUSTOMER)).status, 404);
   assert.equal((await call("GET", "/orders?status=wrong", CUSTOMER)).status, 400);
   assert.equal((await call("GET", "/orders?page=0", CUSTOMER)).status, 400);
 });
 
-test("cancelling returns the stock once and closes the payment", async () => {
+test("a store cancelling returns the stock once and closes the payment", async () => {
   const { data: order } = await place();
-  const results = await Promise.all([1, 2].map(() => call("POST", `/orders/${order.id}/cancel`, CUSTOMER)));
+  const results = await Promise.all([1, 2].map(() => setStatus(order.id, "cancelled")));
   assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
   assert.deepEqual(stock(), [3, 10]);
   assert.equal(db.docs("payments")[0]!.status, "CANCELLED");
@@ -225,11 +224,15 @@ test("cancelling returns the stock once and closes the payment", async () => {
   assert.equal((await call("GET", "/orders?status=cancelled", CUSTOMER)).data.length, 1);
 });
 
-test("a customer cannot cancel once the store has confirmed", async () => {
+test("customers cannot cancel an order", async () => {
   const { data: order } = await place();
-  await setStatus(order.id, "confirmed");
-  assert.equal((await call("GET", `/orders/${order.id}`, CUSTOMER)).data.canCancel, false);
-  assert.equal((await call("POST", `/orders/${order.id}/cancel`, CUSTOMER)).code, "ORDER_STATUS_CONFLICT");
+  // No such route, so the answer is not JSON.
+  const response = await fetch(`${baseUrl}/orders/${order.id}/cancel`, {
+    method: "POST", headers: { "x-test-user": CUSTOMER },
+  });
+  assert.equal(response.status, 404);
+  assert.equal((await setStatus(order.id, "cancelled", CUSTOMER)).status, 403);
+  assert.equal(db.docs("orders")[0]!.status, "pending");
   assert.deepEqual(stock(), [1, 9]);
 });
 
@@ -290,7 +293,7 @@ test("dashboard numbers leave cancelled orders out of spending", async () => {
   await place();
   fillCart(1, 1);
   const { data: second } = await place({ expectedTotal: 440 });
-  await call("POST", `/orders/${second.id}/cancel`, CUSTOMER);
+  await setStatus(second.id, "cancelled");
   const { data } = await call("GET", "/orders/stats", CUSTOMER);
   assert.deepEqual([data.totalOrders, data.pendingOrders, data.cancelledOrders, data.totalSpent], [2, 1, 1, 720]);
   assert.equal(data.monthly.length, 6);

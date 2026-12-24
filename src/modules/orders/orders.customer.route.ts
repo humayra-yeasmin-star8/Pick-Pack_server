@@ -34,11 +34,4 @@ router.get(
   }),
 );
 
-router.post(
-  "/:orderId/cancel",
-  handle(async (req, res) => {
-    sendSuccess(req, res, await ordersService.cancelCustomerOrder(req.user!.id, req.params.orderId as string));
-  }),
-);
-
 export default router;
