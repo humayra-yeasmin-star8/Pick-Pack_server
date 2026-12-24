@@ -1,5 +1,6 @@
-import test, { afterEach, mock } from "node:test";
+import test, { after, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
+import { disconnectFromMongoDB } from "../../config/db.ts";
 import type { NextFunction, Request, Response } from "express";
 
 import { auth } from "../../modules/auth/auth.ts";
@@ -121,6 +122,8 @@ async function runMiddleware(
 
   return { nextCalled, nextError };
 }
+
+after(disconnectFromMongoDB);
 
 afterEach(() => {
   mock.restoreAll();

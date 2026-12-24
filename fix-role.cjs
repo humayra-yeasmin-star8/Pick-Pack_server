@@ -1,6 +1,8 @@
+require("dotenv/config");
 const { MongoClient } = require('mongodb');
 
-const uri = "mongodb://Busket:a7MzwZm4vBJGJqiW@cluster0-shard-00-00.13dm6w.mongodb.net:27017,cluster0-shard-00-01.13dm6w.mongodb.net:27017,cluster0-shard-00-02.13dm6w.mongodb.net:27017/PickAndPack?authSource=admin";
+const uri = process.env.Mongodb_URL;
+if (!uri) throw new Error("Set Mongodb_URL (see api/.env.example)");
 
 async function main() {
   const client = new MongoClient(uri);

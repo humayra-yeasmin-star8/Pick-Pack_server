@@ -147,7 +147,7 @@ async function requireOwnedStore(
     throw new StoreManagerError(
       404,
       "STORE_NOT_FOUND",
-      "No store is assigned to this store manager account.",
+      "No store is set up for this account yet. Create one from the My Store page.",
     );
   }
   // Prefer approved/active store when multiple exist (seed has 2 stores for same owner).

@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/tests/unit/middleware.test.ts src/tests/integration/routes.test.ts"
+    "test": "tsx --test src/tests/unit/middleware.test.ts src/tests/integration/routes.test.ts src/tests/integration/stores.test.ts"
   },
   "keywords": [],
   "author": "",

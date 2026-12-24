@@ -1,5 +1,6 @@
 import test, { after, before, mock } from "node:test";
 import assert from "node:assert/strict";
+import { disconnectFromMongoDB } from "../../config/db.ts";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 
@@ -67,6 +68,7 @@ after(async () => {
   await new Promise<void>((resolve, reject) => {
     server.close((error) => (error ? reject(error) : resolve()));
   });
+  await disconnectFromMongoDB();
   mock.restoreAll();
 });
 

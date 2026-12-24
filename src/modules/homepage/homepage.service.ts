@@ -90,7 +90,7 @@ function normalizeHeroBanner(item: unknown, index: number): IHeroBanner | null {
   const themes: IHeroBanner["theme"][] = ["green", "cream", "orange", "green", "orange"];
   return {
     id: asString(r.id) || asString(r._id) || `banner-${index + 1}`,
-    badge: asString(r.badge) || "GreenBasket",
+    badge: asString(r.badge) || "PickAndPack",
     title,
     description: asString(r.subtitle) || asString(r.description),
     imageUrl: resolveImage(r.image ?? r.imageUrl, `${title}-${index}`, BANNER_IMAGE_POOL),
@@ -142,10 +142,10 @@ function normalizeProduct(item: unknown, index: number): IHomepageProduct | null
   return {
     id: asString(r._id) || asString(r.id) || asString(r.slug) || `p-${index + 1}`,
     name,
-    description: asString(r.description, "Fresh quality product from GreenBasket."),
+    description: asString(r.description, "Fresh quality product from PickAndPack."),
     categoryName: asString(r.categoryName) || asString(r.category) || "Grocery",
     storeId: asString(r.storeId, "store"),
-    storeName: asString(r.storeName, "GreenBasket Partner Store"),
+    storeName: asString(r.storeName, "PickAndPack Partner Store"),
     price,
     originalPrice,
     discountPercent,
@@ -220,9 +220,9 @@ function normalizeTrustItem(item: unknown, index: number): IHomepageTrustItem | 
 // -------------------- Data loading --------------------
 
 const fallbackBanners: IHeroBanner[] = [
-  { id: "banner-1", badge: "Fresh from local farms", title: "Fresh groceries, delivered to your door", description: "GreenBasket brings farm-fresh produce and daily essentials from trusted local stores across Bangladesh.", imageUrl: BANNER_IMAGE_POOL[0]!, ctaLabel: "Shop Now", ctaHref: "/shop", theme: "green", isActive: true },
+  { id: "banner-1", badge: "Fresh from local farms", title: "Fresh groceries, delivered to your door", description: "PickAndPack brings farm-fresh produce and daily essentials from trusted local stores across Bangladesh.", imageUrl: BANNER_IMAGE_POOL[0]!, ctaLabel: "Shop Now", ctaHref: "/shop", theme: "green", isActive: true },
   { id: "banner-2", badge: "Quality you can taste", title: "Handpicked quality for your family", description: "From crisp vegetables to pantry goods, every item is chosen with care so you can cook and live well.", imageUrl: BANNER_IMAGE_POOL[1]!, ctaLabel: "Shop Now", ctaHref: "/shop?category=fruits-vegetables", theme: "cream", isActive: true },
-  { id: "banner-3", badge: "Save more every day", title: "Great deals on everyday essentials", description: "Stock up on essentials at affordable prices. Smart shopping starts with GreenBasket.", imageUrl: BANNER_IMAGE_POOL[3]!, ctaLabel: "Shop Now", ctaHref: "/shop?collection=special-offers", theme: "orange", isActive: true },
+  { id: "banner-3", badge: "Save more every day", title: "Great deals on everyday essentials", description: "Stock up on essentials at affordable prices. Smart shopping starts with PickAndPack.", imageUrl: BANNER_IMAGE_POOL[3]!, ctaLabel: "Shop Now", ctaHref: "/shop?collection=special-offers", theme: "orange", isActive: true },
 ];
 
 async function loadHomepageDoc(): Promise<AnyRecord | null> {
