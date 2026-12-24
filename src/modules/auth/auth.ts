@@ -2,7 +2,11 @@ import "dotenv/config";
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { APIError } from "better-auth/api";
+import type { Filter } from "mongodb";
 import { client, db } from "../../config/db.ts";
+import { ACCOUNT_BLOCKED_MESSAGE, isBlockedAccount } from "../../lib/account.ts";
+import { idCandidates } from "../../lib/ids.ts";
+import { userCollection, type UserDocument } from "./auth.interface.ts";
 
 const webOrigin = (process.env.WEB_ORIGIN ?? "http://localhost:3000").replace(
   /\/$/,
@@ -54,6 +58,23 @@ export const auth = betterAuth({
     },
   },
   databaseHooks: {
+    session: {
+      create: {
+        // Every login makes a session, so this covers email and Google. It runs
+        // after the password check, so a stranger can't learn who is blocked.
+        before: async (session) => {
+          const user = await userCollection.findOne({
+            _id: { $in: idCandidates(session.userId) },
+          } as Filter<UserDocument>);
+          if (isBlockedAccount(user)) {
+            throw new APIError("FORBIDDEN", {
+              code: "ACCOUNT_BLOCKED",
+              message: ACCOUNT_BLOCKED_MESSAGE,
+            });
+          }
+        },
+      },
+    },
     user: {
       create: {
         before: async (user) => {

@@ -262,6 +262,39 @@ test("only the customer can pay, and cancelling an unpaid order returns the stoc
   );
   assert.equal((await start(order.id, CUSTOMER)).status, 409);
 });
+test("a blocked manager's store is hidden and refuses orders until they are back", async () => {
+  const { data: order } = await place();
+  const setStatus = (status: string) =>
+    call("PATCH", `/admin/users/${MANAGER}/status`, ADMIN, { status });
+  const [product] = (await call("GET", "/products")).data;
+  await call("POST", "/cart/items", CUSTOMER, { productId: product.id, quantity: 1 });
+  assert.equal((await call("GET", "/stores")).data.length, 1);
+
+  assert.equal((await setStatus("blocked")).status, 200);
+  assert.equal((await call("GET", "/stores")).data.length, 0);
+  assert.equal((await call("GET", "/products")).data.length, 0);
+  assert.equal((await call("POST", "/cart/items", CUSTOMER, { productId: product.id, quantity: 1 })).status, 404);
+  assert.equal((await call("GET", "/cart", CUSTOMER)).data.items[0].available, false);
+  assert.equal((await call("POST", "/checkout/preview", CUSTOMER)).status, 422);
+  for (const paymentMethod of ["cod", "sslcommerz"]) {
+    const refused = await call("POST", "/checkout/place-order", CUSTOMER, {
+      deliveryAddress: address,
+      paymentMethod,
+      idempotencyKey: `blocked-${paymentMethod}`,
+      expectedTotal: 720,
+    });
+    assert.equal(refused.status, 422);
+  }
+  assert.equal(db.docs("orders").length, 1);
+  const paying = await start(order.id, CUSTOMER);
+  assert.deepEqual([paying.status, paying.code], [409, "STORE_CLOSED"]);
+  assert.equal(gateway.length, 0);
+
+  assert.equal((await setStatus("active")).status, 200);
+  assert.equal((await call("GET", "/stores")).data.length, 1);
+  assert.equal((await call("POST", "/checkout/preview", CUSTOMER)).status, 200);
+  assert.equal((await start(order.id, CUSTOMER)).status, 200);
+});
 test("cash on delivery orders can't be paid online", async () => {
   const { data } = await place("cod");
   assert.equal((await start(data.id, CUSTOMER)).status, 409);

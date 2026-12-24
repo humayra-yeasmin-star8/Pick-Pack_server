@@ -7,6 +7,7 @@ import { idCandidates } from "../../lib/ids.ts";
 import { orderCollection, type IOrder } from "../orders/orders.interface.ts";
 import { inTransaction } from "../orders/orders.service.ts";
 import { currentStatus } from "../orders/orders.status.ts";
+import { findOpenStores } from "../stores/stores.open.ts";
 import { paymentCollection } from "./payments.interface.ts";
 import { createPaymentSession, validatePayment } from "./sslcommerz.gateway.ts";
 
@@ -25,6 +26,11 @@ export async function startPayment(customer: { id: string; email: string }, orde
     currentStatus(order) !== "pending"
   ) {
     throw new HttpError(409, "PAYMENT_NOT_ALLOWED", "This order can't be paid online.");
+  }
+  // Don't take money for an order that nobody can prepare.
+  const openStores = await findOpenStores();
+  if (!openStores.some((store) => String(store._id) === String(order.storeId))) {
+    throw new HttpError(409, "STORE_CLOSED", "This store is closed right now, so this order can't be paid.");
   }
 
   const now = new Date();

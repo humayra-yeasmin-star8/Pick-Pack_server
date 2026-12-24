@@ -1,3 +1,4 @@
+import { ACCOUNT_BLOCKED_MESSAGE, isBlockedAccount } from "../lib/account.ts";
 import type { Request, Response, NextFunction } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "../modules/auth/auth.ts"; // Adjust to your actual Better Auth configuration path.
@@ -35,17 +36,6 @@ function normalizeRole(
   if (trimmed === "customer") return "customer";
 
   return "customer";
-}
-
-/**
- * A blocked account keeps a valid session cookie but must not reach any
- * protected functionality. Documents without a status are legacy and active.
- */
-function isBlockedAccount(user: { status?: unknown }): boolean {
-  return (
-    typeof user.status === "string" &&
-    user.status.trim().toLowerCase() === "blocked"
-  );
 }
 
 /**
@@ -98,7 +88,7 @@ export async function requireAuth(
         success: false,
         error: {
           code: "ACCOUNT_BLOCKED",
-          message: "This account has been deactivated. Contact support.",
+          message: ACCOUNT_BLOCKED_MESSAGE,
           requestId: (req.headers["x-request-id"] as string) || "",
           timestamp: new Date().toISOString(),
         },

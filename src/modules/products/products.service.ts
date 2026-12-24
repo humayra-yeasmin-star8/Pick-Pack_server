@@ -2,7 +2,7 @@ import { ObjectId, type Document } from "mongodb";
 
 import { PRODUCT_PLACEHOLDER_IMAGE, resolveImage, slugify } from "../../lib/catalog-media.ts";
 import { categoryCollection } from "../categories/categories.interface.ts";
-import { storeCollection } from "../stores/stores.interface.ts";
+import { findOpenStores } from "../stores/stores.open.ts";
 import {
   productCollection,
   type CatalogProduct,
@@ -18,7 +18,7 @@ interface Category {
 }
 
 interface CatalogContext {
-  /** Approved, active stores by id. Only their products are public (BR-003). */
+  /** Open stores by id. Only their products are public (BR-003). */
   stores: Map<string, string>;
   categories: Map<string, Category>;
 }
@@ -41,7 +41,7 @@ export function categoryMatches(categorySlug: string, requested: string): boolea
 
 async function loadContext(): Promise<CatalogContext> {
   const [stores, categories] = await Promise.all([
-    storeCollection.find({ status: "approved", isActive: { $ne: false } }).toArray(),
+    findOpenStores(),
     categoryCollection.find({}).toArray(),
   ]);
   return {

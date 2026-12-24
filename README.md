@@ -18,6 +18,7 @@ The server for Pick&Pack, an online grocery marketplace for Bangladesh. It store
 - Store registration with admin approval
 - Product photo upload, stored online with Cloudinary
 - Admin control of stores, products, categories and users
+- Blocking a store manager stops their login, hides their store and refuses new orders until they are reactivated
 
 ## Packages
 
