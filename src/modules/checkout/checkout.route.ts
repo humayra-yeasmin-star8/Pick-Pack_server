@@ -20,8 +20,9 @@ checkoutRouter.post(
   "/place-order",
   handle(async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    if (body.paymentMethod !== "cod") {
-      throw new HttpError(400, "VALIDATION_ERROR", "Only cash on delivery is available right now.");
+    const { paymentMethod } = body;
+    if (paymentMethod !== "cod" && paymentMethod !== "sslcommerz") {
+      throw new HttpError(400, "VALIDATION_ERROR", "Choose a payment method.");
     }
     const { idempotencyKey, expectedTotal, customerNote = "" } = body;
     if (typeof idempotencyKey !== "string" || !/^[\w-]{8,100}$/.test(idempotencyKey)) {
@@ -38,6 +39,7 @@ checkoutRouter.post(
       customerNote: customerNote.trim(),
       idempotencyKey,
       expectedTotal,
+      paymentMethod,
     });
     res.status(201);
     sendSuccess(req, res, order);

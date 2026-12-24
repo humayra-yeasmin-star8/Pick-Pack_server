@@ -13,6 +13,7 @@ The server for Pick&Pack, an online grocery marketplace for Bangladesh. It store
 - One cart per customer, holding one store's products
 - Checkout that calculates every price on the server and never sells more than the stock
 - Cash on Delivery payments, saved as unpaid and marked paid on delivery
+- Online payments with SSLCommerz, marked paid only after SSLCommerz confirms them
 - Order steps from pending to delivered
 - Store registration with admin approval
 - Product photo upload, stored online with Cloudinary
@@ -58,6 +59,8 @@ You need Node.js 20.19 or newer and a MongoDB Atlas database.
 | `Mongodb_URL` | MongoDB Atlas connection string |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google login |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Online photo storage; needed on the live server |
+| `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD` | SSLCommerz store keys |
+| `SSLCOMMERZ_LIVE` | `false` for test payments, `true` for real ones |
 
 ### Commands
 
@@ -77,8 +80,24 @@ All start with `/api/v1`.
 | `/auth/*` | Everyone |
 | `/homepage/*`, `/products`, `/stores` | Everyone |
 | `/cart`, `/checkout`, `/orders` | Customers |
+| `/payments/sslcommerz/initiate` | Customers, for their own order |
+| `/payments/sslcommerz/ipn`, `/success`, `/fail`, `/cancel` | Called when SSLCommerz sends a result |
 | `/users/me` | Anyone logged in |
 | `/stores/registrations`, `/store-manager/*` | Store managers |
 | `/admin/*` | Admins |
 
 With the Cloudinary settings filled in, product photos are stored online. Without them, photos go to `uploads/` on the server's disk, which many hosts clear on each deploy, so fill them in on the live server.
+
+## Online payments
+
+1. The customer chooses "Pay online", and the API opens an SSLCommerz payment page.
+2. SSLCommerz sends the result back, and the API checks the payment, amount and currency with SSLCommerz before marking the order paid.
+3. The store can start on an online order only after it is paid. An unpaid order keeps its stock until the store cancels it.
+
+Refunds are made in the SSLCommerz panel.
+
+On the live server:
+
+- Set `BETTER_AUTH_URL` to the public API address and `WEB_ORIGIN` to the website address.
+- In the SSLCommerz panel, set the IPN address to `https://YOUR-API/api/v1/payments/sslcommerz/ipn`. It can't reach `localhost`.
+- Keep `SSLCOMMERZ_LIVE=false` for a demo. For real payments, use live store keys and set it to `true`.

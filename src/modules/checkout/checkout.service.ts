@@ -58,6 +58,7 @@ export interface PlaceOrderInput {
   idempotencyKey: string;
   /** The total the customer agreed to. */
   expectedTotal: number;
+  paymentMethod: "cod" | "sslcommerz";
 }
 
 async function findPlacedOrder(userId: string, idempotencyKey: string): Promise<CustomerOrder | null> {
@@ -86,6 +87,7 @@ export async function placeOrder(userId: string, input: PlaceOrderInput): Promis
   const now = new Date();
   const _id = new ObjectId();
   const store = cart.items[0]!;
+  const isCod = input.paymentMethod === "cod";
   const order: IOrder = {
     _id,
     orderNumber: `PP-${now.toISOString().slice(0, 10).replaceAll("-", "")}-${_id.toHexString().slice(-6).toUpperCase()}`,
@@ -106,12 +108,12 @@ export async function placeOrder(userId: string, input: PlaceOrderInput): Promis
     pricing,
     deliveryAddress: input.deliveryAddress,
     ...(input.customerNote ? { customerNote: input.customerNote } : {}),
-    paymentMethod: "cod",
-    paymentStatus: "unpaid",
+    paymentMethod: input.paymentMethod,
+    paymentStatus: isCod ? "unpaid" : "pending",
     orderStatus: "pending",
     status: "pending",
     statusHistory: [
-      { status: "pending", at: now, byUserId: userId, role: "customer", note: "Order placed (cash on delivery)." },
+      { status: "pending", at: now, byUserId: userId, role: "customer", note: `Order placed (${isCod ? "cash on delivery" : "online payment"}).` },
     ],
     idempotencyKey: input.idempotencyKey,
     stockDeducted: true,
@@ -144,7 +146,7 @@ export async function placeOrder(userId: string, input: PlaceOrderInput): Promis
         if (reserved.modifiedCount === 0) throw insufficientStock(item.name);
       }
       await orderCollection.insertOne(order, { session });
-      await createCodPayment(order, now, session);
+      if (isCod) await createCodPayment(order, now, session);
     });
   } catch (error) {
     if (error instanceof HttpError && error.code === "CART_CONFLICT") {

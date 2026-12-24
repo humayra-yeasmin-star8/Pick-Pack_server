@@ -53,12 +53,17 @@ export function currentStatus(order: Pick<IOrder, "orderStatus" | "status">): Or
 /** Refunds are undefined (B-007), so an order that is already paid cannot be cancelled. */
 export function nextStatuses(order: IOrder): OrderStatus[] {
   const paid = order.paymentStatus?.toLowerCase() === "paid";
-  return NEXT_STATUSES[currentStatus(order)].filter((next) => !(paid && next === "cancelled"));
+  // An online order must be paid before the store works on it.
+  const waiting = order.paymentMethod === "sslcommerz" && !paid;
+  return NEXT_STATUSES[currentStatus(order)].filter((next) => (next === "cancelled" ? !paid : !waiting));
 }
 
 export function assertTransition(order: IOrder, next: OrderStatus): void {
   if (nextStatuses(order).includes(next)) return;
   const paidCancel = next === "cancelled" && order.paymentStatus?.toLowerCase() === "paid";
+  if (order.paymentMethod === "sslcommerz" && order.paymentStatus?.toLowerCase() !== "paid" && next !== "cancelled") {
+    throw new HttpError(409, "ORDER_STATUS_CONFLICT", "The customer has not paid for this order yet.");
+  }
   throw new HttpError(
     409,
     "ORDER_STATUS_CONFLICT",

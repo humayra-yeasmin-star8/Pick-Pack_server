@@ -189,7 +189,7 @@ test("checkout rejects bad input, low stock, changed prices and empty carts", as
   for (const changes of [
     { deliveryAddress: undefined }, { deliveryAddress: { ...address, phone: "12345" } },
     { deliveryAddress: { ...address, area: " " } }, { deliveryAddress: { ...address, city: { $ne: 1 } } },
-    { paymentMethod: "sslcommerz" }, { idempotencyKey: "" }, { idempotencyKey: { $ne: "" } }, { expectedTotal: "720" },
+    { paymentMethod: "card" }, { idempotencyKey: "" }, { idempotencyKey: { $ne: "" } }, { expectedTotal: "720" },
     { customerNote: "x".repeat(501) },
   ]) {
     assert.equal((await place(changes)).status, 400, JSON.stringify(changes));

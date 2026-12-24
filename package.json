@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/tests/unit/middleware.test.ts src/tests/integration/routes.test.ts src/tests/integration/stores.test.ts src/tests/integration/shopping.test.ts src/tests/integration/orders.test.ts src/tests/integration/uploads.test.ts"
+    "test": "tsx --test src/tests/unit/middleware.test.ts src/tests/integration/routes.test.ts src/tests/integration/stores.test.ts src/tests/integration/shopping.test.ts src/tests/integration/orders.test.ts src/tests/integration/uploads.test.ts src/tests/integration/payments.test.ts"
   },
   "keywords": [],
   "author": "",
@@ -19,7 +19,8 @@
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
-    "mongodb": "^7.10.1"
+    "mongodb": "^7.10.1",
+    "sslcommerz-lts": "^1.2.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",

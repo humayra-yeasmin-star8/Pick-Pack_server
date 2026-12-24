@@ -191,6 +191,8 @@ export async function changeOrderStatus(
         _id: order._id,
         orderStatus: order.orderStatus ?? null,
         status: order.status ?? null,
+        // A payment may arrive while the store is cancelling.
+        paymentStatus: order.paymentStatus ?? null,
       } as Filter<IOrder>,
       {
         $set: {

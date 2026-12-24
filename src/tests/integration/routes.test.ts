@@ -225,7 +225,7 @@ test("4. Customer ownership: customer scope is enforced", async (t) => {
       method: "POST",
       user: { id: "customer-1", role: "customer" },
     });
-    assert.equal(response.status, 501);
+    assert.equal(response.status, 400);
   });
 
   await t.test("store manager is rejected from customer-only payment initiation", async () => {
