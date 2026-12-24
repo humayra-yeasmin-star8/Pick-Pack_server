@@ -4,6 +4,8 @@ import { optionalAuth, requireAuth, requireRole } from "../../middlewares/index.
 
 export const discountsRouter = Router();
 
+// Public sale-ticker/marketing feed: active discounts only (no sensitive data).
+// Keep optional auth so the same endpoint works for guests and logged-in users.
 discountsRouter.get(
   "/active",
   optionalAuth,

@@ -132,11 +132,13 @@ test("1. Authentication: protected API routes reject unauthenticated requests", 
       assert.equal(errorCode(response.body), "UNAUTHORIZED");
     });
   }
+});
 
-  await t.test("public discounts endpoint remains accessible", async () => {
-    const response = await request("/api/v1/discounts/active");
-    assert.equal(response.status, 200);
-  });
+test("1b. Public active discounts feed is accessible without authentication", async () => {
+  const response = await request("/api/v1/discounts/active");
+  assert.equal(response.status, 200);
+  const body = response.body as { data?: unknown };
+  assert.equal(Array.isArray(body.data), true);
 });
 
 test("2. Role authorization: customers cannot access admin or store-manager routes", async (t) => {

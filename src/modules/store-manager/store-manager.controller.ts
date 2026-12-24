@@ -80,8 +80,8 @@ const listProducts = handle(async (req, res) => {
   const { userId, storeIds } = actor(req);
   const result = await storeManagerService.listProducts(
     userId,
-    storeIds,
     req.query as Record<string, unknown>,
+    storeIds,
   );
   sendSuccess(req, res, result.items, { pagination: result.pagination });
 });
@@ -90,8 +90,8 @@ const getProduct = handle(async (req, res) => {
   const { userId, storeIds } = actor(req);
   const data = await storeManagerService.getProduct(
     userId,
-    storeIds,
     req.params.productId as string,
+    storeIds,
   );
   sendSuccess(req, res, data);
 });
@@ -100,8 +100,8 @@ const createProduct = handle(async (req, res) => {
   const { userId, storeIds } = actor(req);
   const data = await storeManagerService.createProduct(
     userId,
-    storeIds,
     (req.body ?? {}) as Record<string, unknown>,
+    storeIds,
   );
   res.status(201).json({
     success: true,
@@ -117,9 +117,9 @@ const updateProduct = handle(async (req, res) => {
   const { userId, storeIds } = actor(req);
   const data = await storeManagerService.updateProduct(
     userId,
-    storeIds,
     req.params.productId as string,
     (req.body ?? {}) as Record<string, unknown>,
+    storeIds,
   );
   sendSuccess(req, res, data);
 });
@@ -128,8 +128,8 @@ const deleteProduct = handle(async (req, res) => {
   const { userId, storeIds } = actor(req);
   const data = await storeManagerService.deleteProduct(
     userId,
-    storeIds,
     req.params.productId as string,
+    storeIds,
   );
   sendSuccess(req, res, data);
 });
@@ -138,8 +138,8 @@ const listOrders = handle(async (req, res) => {
   const { userId, storeIds } = actor(req);
   const result = await storeManagerService.listOrders(
     userId,
-    storeIds,
     req.query as Record<string, unknown>,
+    storeIds,
   );
   sendSuccess(req, res, result.items, { pagination: result.pagination });
 });
@@ -149,9 +149,9 @@ const updateOrderStatus = handle(async (req, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const data = await storeManagerService.updateOrderStatus(
     userId,
-    storeIds,
     req.params.orderId as string,
-    body.status,
+    body,
+    storeIds,
   );
   sendSuccess(req, res, data);
 });
@@ -166,7 +166,6 @@ const updateProfile = handle(async (req, res) => {
   const { userId, storeIds } = actor(req);
   const data = await storeManagerService.updateProfile(
     userId,
-    storeIds,
     (req.body ?? {}) as Record<string, unknown>,
   );
   sendSuccess(req, res, data);
